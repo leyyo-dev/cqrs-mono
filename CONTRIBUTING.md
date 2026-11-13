@@ -1,0 +1,54 @@
+# Contributing
+
+A Leyyo monorepo (the leyyo `mon` rules). Its packages live in `workspaces/<folder>` and share one
+version; the root `workspaces` field lists them in build order. The developer tools (bump, commit,
+publish, banner, generate) come from the global leyyo CLI (`npm i -g @leyyo/cli-runner`); nothing
+a CI runs needs it.
+
+## Dependencies
+
+- `@leyyo/core` comes from the registry; it is a peer dependency of every package, and a dev
+  dependency for its own tests.
+- `@leyyo/cqrs` is a peer dependency of every transport, linked with `"*"` as a dev dependency.
+  A transport builds on the base package of its area, a peer dependency from the registry:
+  `@leyyo/queue` (leyyo/queue-mono) for `cqrs-queue`; `@leyyo/http`, `@leyyo/server` and
+  `@leyyo/common-http` (leyyo/http-mono, leyyo/server-mono, leyyo/common-mono) for `cqrs-http`.
+  `@leyyo/app-infra` is an optional peer of the base, for the metrics.
+- There is no `cqrs-contracts` and no `cqrs-types`: the packages share no runtime code but
+  `@leyyo/cqrs`, linked inside the repository. The command and query classes of a service live in
+  that service's own `{name}-contracts` package.
+- Inside this repository packages resolve to their source through the `@leyyo/cqrs-mono`
+  condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
+  Every Leyyo monorepo has its own condition, so packages of another one resolve to their `dist/`.
+
+## Code
+
+English, JSDoc on every export, `.ts` extensions in relative imports, `import type`, full
+strictness, no `any`, standard TC39 decorators, `@leyyo/core` imported first. FQNs come from each
+package's `src/fqn.ts` (`FQN.of('X')`, prefix `leyyo.cqrs`), made with `leyyo g fqn leyyo.cqrs -w base`.
+
+## Transports
+
+A transport is a `CqrsTransport` of the base (`tech`, `canCarryQueries`, `send`) for the sending
+side, and a receiving side that runs the local handler with `commands.receive(Class, data)` /
+`queries.receive`. It never runs a handler itself, so the field rules, the transaction, the log
+line, the metrics and the span of the base apply on both sides. A new transport is a workspace
+`workspaces/{role}`, `@leyyo/cqrs-{role}` (the leyyo `mon` rule).
+
+## Tests
+
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
+  (`[1.1.2] ...`).
+- Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
+- A transport is tested with both sides in one process: two copies of a contract class, one
+  routed and one handled (a class is never both). `cqrs-queue` runs on the memory queue of
+  `@leyyo/queue/testing`, and against pg-boss on `my-postgres` when `QUEUE_PGBOSS_HOST` (or
+  `SQL_POSTGRES_HOST`) and `QUEUE_PGBOSS_PASSWORD` are set; `cqrs-http` on `MemoryHttpProvider`
+  and `MemoryHttpClientProvider`.
+
+## Before committing
+
+`npm run check` must pass. Every commit raises the version, the same in every workspace:
+`leyyo commit "<message>"` raises the build number when needed (`leyyo bump minor` and the like
+for a bigger step). The pre-commit hook (`leyyo guard`) refuses a commit whose version is not
+greater than the one in `HEAD`.

@@ -1,0 +1,45 @@
+# leyyo/cqrs-mono design
+
+Status: 2026-11-14. The packages are built; the open work is in `todo.md`.
+
+## 1. Goal and scope
+
+Commands and queries apart from each other (CQRS without event sourcing): a command is something
+to do, which may change state and returns at most one value; a query only reads and returns its
+answer. Each class has exactly one handler, which the container creates like a service. Event
+sourcing stays leyyo/common-mono's todo [15].
+
+The base package was `@leyyo/app-cqrs` of leyyo/app-mono (2026-11-13). It moved here on
+2026-11-14 (the user's decision), as `@leyyo/cqrs`, so the transports that carry a command to
+another service live next to it; the old package is deleted, not deprecated.
+
+## 2. Packages
+
+| Package             | Holds                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `@leyyo/cqrs`       | the decorators, the two buses (`commands`, `queries`), the start checks, the routes    |
+| `@leyyo/cqrs-queue` | the queue transport: `cqrsQueue` and `cqrsQueueWorker`, on `@leyyo/queue`              |
+| `@leyyo/cqrs-http`  | the HTTP transport: `cqrsHttp` on `@leyyo/http`, `cqrsHttpReceiver` on `@leyyo/server` |
+
+## 3. Decisions
+
+- `commands.send` and `queries.ask` stay the one call, wherever the handler is. The application
+  routes a class to a transport once, before the start (`commands.route(CreateOrder,
+transport)`); the sender's code does not change.
+- A routed call is validated on the sending side first (an invalid one never leaves) and again on
+  the receiving side, which casts the JSON fields back into the class.
+- The start checks: a routed class needs no local handler; a class both routed and handled in one
+  service is `leyyo.cqrs.routed-and-handled`; every other `@Command` / `@Query` class still needs
+  its handler.
+- Queries are routed the same way as commands; only a transport that brings an answer back
+  carries them (`canCarryQueries`): HTTP does, a queue does not (`leyyo.cqrs.transport-kind`).
+- Through a queue, `send` answers the id of the job; over HTTP, what the handler returned.
+- The receiving side never runs a handler itself: `commands.receive(Class, data)` runs it through
+  the bus, so validation, the transaction, the log line, the metrics and the span are the same as
+  for a local call.
+- The HTTP endpoints are `POST /leyyo/cqrs/commands/{Name}` and `/leyyo/cqrs/queries/{Name}` below
+  the context path, served by a controller whose FQN is in Leyyo's scope; only the classes the
+  service names are served (`cqrsHttpReceiver.serve`), another name is 404.
+- The command and query classes live in the handling service's `{name}-contracts` package (the
+  leyyo `mon` rule), as its gRPC contracts do: both sides import the same class with the same
+  field rules. They are named by their class name on the wire, so a name is used once per service.

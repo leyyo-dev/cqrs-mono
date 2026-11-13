@@ -1,0 +1,5 @@
+{
+  "leyyo.cqrs.http.error": {
+    "CqrsMessageNotFoundError": "No {{kind}} {{name}} is served here"
+  }
+}

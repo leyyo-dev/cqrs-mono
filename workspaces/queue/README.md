@@ -1,0 +1,79 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+ ░███████  ░████████░██░████░███████
+░██    ░██░██    ░██░███   ░██
+░██       ░██    ░██░██     ░███████
+░██    ░██░██   ░███░██           ░██
+ ░███████  ░█████░██░██     ░███████
+                 ░██
+                 ░██
+
+ ░████████░██    ░██ ░███████ ░██    ░██ ░███████
+░██    ░██░██    ░██░██    ░██░██    ░██░██    ░██
+░██    ░██░██    ░██░█████████░██    ░██░█████████
+░██   ░███░██   ░███░██       ░██   ░███░██
+ ░█████░██ ░█████░██ ░███████  ░█████░██ ░███████
+       ░██
+       ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+# @leyyo/cqrs-queue
+
+Commands of `@leyyo/cqrs` through a job queue of `@leyyo/queue`: the sending service routes a
+command class to a queue, the handling service runs the jobs of that queue with the local handler
+of the class.
+
+```bash
+npm install @leyyo/core @leyyo/cqrs @leyyo/queue @leyyo/cqrs-queue
+```
+
+## Sending
+
+```ts
+import { commands } from '@leyyo/cqrs';
+import { cqrsQueue } from '@leyyo/cqrs-queue';
+import { ShipOrder } from '@leyyo/orders-contracts';
+
+commands.route(ShipOrder, cqrsQueue('orders.ship-order'));
+
+const jobId = await commands.send(Object.assign(new ShipOrder(), { orderId }));
+```
+
+- Every command sent is validated here, then added as a job of the queue with its fields as JSON,
+  on the `main` connection; `{ queue, connection, job }` names another connection and the options
+  of the jobs (`priority`, `delayMs`, `retries`, `retryDelayMs`, `isBackoff`, `dataVersion`). The
+  queue may be given by its policy (`MessagingPolicy` of `@leyyo/core`).
+- `send` resolves with the id of the job once it is added; the handler runs later, in the other
+  service, and what it returns goes nowhere. A command meant for a queue therefore returns nothing
+  (`extends CommandDto`), or the caller reads the answer as the job id.
+- The job keeps the correlation id of the call (the job runs in an `event` context with it).
+- Queries cannot go through a queue (`leyyo.cqrs.transport-kind`): no answer comes back.
+
+## Handling
+
+```ts
+import { cqrsQueueWorker } from '@leyyo/cqrs-queue';
+import { ShipOrder } from '@leyyo/orders-contracts';
+
+cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
+```
+
+- Called at import, it makes a `@Worker` class with one `@OnJob` method for the queue (named
+  `ShipOrderQueueWorker`; `{ queue, connection }` for another connection), which `QueueHost`
+  starts with the other workers. It returns the class, for `workers.mount({ workers })` in tests.
+- Every job runs the `@CommandHandler` of the class here through `commands.receive`: the fields
+  are cast and validated with the field rules of the class, then the handler runs (inside the
+  transaction when it asks for one), with the log line, the metrics and the span of
+  `@leyyo/cqrs`.
+- Data that does not pass the field rules fails the job at once (`ValidationError`); an error of
+  the handler is a failed try, tried again as the queue says, and the job stays `failed` after
+  its last try.
+
+## Tests
+
+The tests run on the memory queue of `@leyyo/queue/testing`, and against pg-boss on
+`my-postgres` when `QUEUE_PGBOSS_HOST` (or `SQL_POSTGRES_HOST`) is set, with
+`QUEUE_PGBOSS_PASSWORD`.
