@@ -22,7 +22,7 @@
 
 Commands and queries of the Leyyo platform: one handler each, sent in the process or through a
 transport to another service (a job queue, HTTP). Moved here from leyyo/app-mono
-(`@leyyo/app-cqrs`) on 2026-11-14. All workspaces share one version.
+(`@leyyo/app-cqrs`) on 2026-11-14. Each workspace versions on its own.
 
 | Workspace | Folder             | Package             | What it is                                                                                                                                                   |
 | --------- | ------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
