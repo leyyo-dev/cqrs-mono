@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { Container, Field, Lifecycle, Registry } from '@leyyo/core';
+import { Field } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
 import { queues, workers } from '@leyyo/queue';
 import { QueuePgboss } from '@leyyo/queue-pgboss';
@@ -7,10 +8,11 @@ import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { cqrsQueue, cqrsQueueWorker } from '@leyyo/cqrs-queue';
 
 /** A key of the tests: `QUEUE_PGBOSS_*`, else `SQL_POSTGRES_*`, as the config of the driver falls back. */
-const key = (field: string): string | undefined =>
-  process.env[`QUEUE_PGBOSS_${field}`] ?? process.env[`SQL_POSTGRES_${field}`];
+const pgboss = testTool.envOf('QUEUE_PGBOSS');
+const postgres = testTool.envOf('SQL_POSTGRES');
+const key = (field: string): string | undefined => pgboss[field] ?? postgres[field];
 
-const host = key('HOST');
+const host = key('host');
 
 // The server of `my-postgres`; the password only from QUEUE_PGBOSS_PASSWORD, like a secret.
 const server: SqlPostgresOptions | undefined =
@@ -18,10 +20,10 @@ const server: SqlPostgresOptions | undefined =
     ? undefined
     : {
         host,
-        port: Number(key('PORT') ?? '5432'),
-        database: key('DATABASE') ?? 'postgres',
-        user: key('USER') ?? 'postgres',
-        password: process.env['QUEUE_PGBOSS_PASSWORD'],
+        port: Number(key('port') ?? '5432'),
+        database: key('database') ?? 'postgres',
+        user: key('user') ?? 'postgres',
+        password: pgboss['password'],
       };
 
 const schema = `cqrs_${String(Date.now())}`;
@@ -74,10 +76,7 @@ describe.skipIf(server === undefined)('[2.1] pg-boss', () => {
     await queue.connect();
     commands.route(Sent, cqrsQueue('orders.ship-order'));
     const worker = cqrsQueueWorker(Handled, 'orders.ship-order');
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [ShipOrderHandler] }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle([ShipOrderHandler]);
     await lifecycle.start();
     try {
       await workers.mount({ workers: [worker] });

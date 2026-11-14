@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Container, DeveloperError, Field, Lifecycle, Registry } from '@leyyo/core';
+import { DeveloperError, Field } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { metrics } from '@leyyo/app-infra';
 import {
   Command,
@@ -41,10 +42,7 @@ describe('[2.1] with @leyyo/app-infra', () => {
         return 2;
       }
     }
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [SplitOrderHandler, ListPartsHandler] }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle([SplitOrderHandler, ListPartsHandler]);
     await lifecycle.start();
     await commands.send(Object.assign(new SplitOrder(), { parts: 2 }));
     await commands.send(Object.assign(new SplitOrder(), { parts: 'x' })).catch(() => undefined);

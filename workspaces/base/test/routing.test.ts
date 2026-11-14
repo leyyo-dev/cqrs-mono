@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConflictError, DeveloperError, Field, ValidationError } from '@leyyo/core';
+import type { DeveloperError } from '@leyyo/core';
+import { ConflictError, Field, ValidationError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -14,25 +16,11 @@ import {
   type CqrsTransport,
   type QueryExecutor,
 } from '@leyyo/cqrs';
-import { lifecycleOf } from './support.ts';
 
 afterEach(() => {
   commands.$testReset();
   queries.$testReset();
 });
-
-/** The DeveloperError a call throws or a promise rejects with. */
-async function developerErrorOf(work: () => unknown): Promise<DeveloperError> {
-  try {
-    await work();
-  } catch (e) {
-    if (e instanceof DeveloperError) {
-      return e;
-    }
-    throw e;
-  }
-  return expect.unreachable('no error');
-}
 
 /** A transport that keeps what it is given and answers `answer`. */
 class FakeTransport implements CqrsTransport {
@@ -59,7 +47,7 @@ describe('[4.1] routes', () => {
     const transport = new FakeTransport(false, () => Promise.resolve('job-1'));
     commands.route(CreateInvoice, transport);
     expect(commands.isRouted(CreateInvoice)).toBe(true);
-    const lifecycle = lifecycleOf([]);
+    const lifecycle = testTool.lifecycle([]);
     await lifecycle.start();
     expect(await commands.send(Object.assign(new CreateInvoice(), { orderId: 'o1' }))).toBe(
       'job-1',
@@ -95,7 +83,9 @@ describe('[4.1] routes', () => {
       }
     }
     commands.route(SendInvoice, new FakeTransport(false, () => Promise.resolve(undefined)));
-    const error = await developerErrorOf(() => lifecycleOf([SendInvoiceHandler]).start());
+    const error = (await testTool.rejectionOf(() =>
+      testTool.lifecycle([SendInvoiceHandler]).start(),
+    )) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.routed-and-handled');
     expect(error.params).toMatchObject({
       message: 'SendInvoice',
@@ -108,16 +98,16 @@ describe('[4.1] routes', () => {
   it('[4.1.4] only a command class is routed, and only once', async () => {
     class PlainInvoice extends CommandDto {}
     const transport = new FakeTransport(false, () => Promise.resolve(undefined));
-    const plain = await developerErrorOf(() => {
+    const plain = (await testTool.rejectionOf(() => {
       commands.route(PlainInvoice, transport);
-    });
+    })) as DeveloperError;
     expect(plain.code).toBe('leyyo.cqrs.not-a-message');
     @Command()
     class MergeInvoices extends CommandDto {}
     commands.route(MergeInvoices, transport);
-    const twice = await developerErrorOf(() => {
+    const twice = (await testTool.rejectionOf(() => {
       commands.route(MergeInvoices, transport);
-    });
+    })) as DeveloperError;
     expect(twice.code).toBe('leyyo.cqrs.duplicate-route');
   });
 
@@ -126,13 +116,13 @@ describe('[4.1] routes', () => {
     class CountInvoices extends QueryDto<number> {
       @Field('string') customerId!: string;
     }
-    const error = await developerErrorOf(() => {
+    const error = (await testTool.rejectionOf(() => {
       queries.route(CountInvoices, new FakeTransport(false, () => Promise.resolve(undefined)));
-    });
+    })) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.transport-kind');
     const transport = new FakeTransport(true, () => Promise.resolve(3));
     queries.route(CountInvoices, transport);
-    const lifecycle = lifecycleOf([]);
+    const lifecycle = testTool.lifecycle([]);
     await lifecycle.start();
     expect(await queries.ask(Object.assign(new CountInvoices(), { customerId: 'c1' }))).toBe(3);
     expect(transport.sent[0]?.call).toEqual({ name: 'CountInvoices', isQuery: true });
@@ -166,7 +156,7 @@ describe('[4.1] routes', () => {
     @Command()
     class ElsewhereInvoice extends CommandDto {}
     commands.route(ElsewhereInvoice, new FakeTransport(false, () => Promise.resolve(undefined)));
-    const lifecycle = lifecycleOf([PayInvoiceHandler, FindInvoiceHandler]);
+    const lifecycle = testTool.lifecycle([PayInvoiceHandler, FindInvoiceHandler]);
     await lifecycle.start();
     expect(await commands.receive(PayInvoice, { invoiceId: 'i1', amount: 5 })).toBe('paid i1');
     expect(seen[0]).toBeInstanceOf(PayInvoice);
@@ -174,7 +164,9 @@ describe('[4.1] routes', () => {
       commands.receive(PayInvoice, { invoiceId: 'i1', amount: 'five' }),
     ).rejects.toBeInstanceOf(ValidationError);
     expect(await queries.receive(FindInvoice, { invoiceId: 'i2' })).toBe('invoice i2');
-    const routed = await developerErrorOf(() => commands.receive(ElsewhereInvoice, {}));
+    const routed = (await testTool.rejectionOf(() =>
+      commands.receive(ElsewhereInvoice, {}),
+    )) as DeveloperError;
     expect(routed.code).toBe('leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });

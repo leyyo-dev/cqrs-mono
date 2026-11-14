@@ -1,15 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  asl,
-  Container,
-  DeveloperError,
-  Field,
-  Lifecycle,
-  logger,
-  Registry,
-  ValidationError,
-  type AnyClass,
-} from '@leyyo/core';
+import { asl, DeveloperError, Field, logger, ValidationError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -30,14 +21,6 @@ async function open(name?: string): Promise<QueueMemory> {
   await queue.connect();
   return queue;
 }
-
-/** A lifecycle that sees only the given classes. */
-function lifecycleOf(classes: readonly AnyClass[]): Lifecycle {
-  return new Lifecycle({ container: new Container({ classes }), registry: new Registry() });
-}
-
-/** Waits a little for the memory queue to run what it has. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30));
 
 /** What the handlers of the receiving side saw. */
 const seen: { command: unknown; correlationId: string | undefined }[] = [];
@@ -89,7 +72,7 @@ describe('[1.1] commands through a queue', () => {
     commands.route(Sent, cqrsQueue('orders.create-order'));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order', { concurrency: 2 });
     expect(worker.name).toBe('CreateOrderQueueWorker');
-    const lifecycle = lifecycleOf([CreateOrderHandler]);
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
     await lifecycle.start();
     await workers.mount({ workers: [worker] });
     const id = await asl.run(
@@ -98,7 +81,7 @@ describe('[1.1] commands through a queue', () => {
       { correlationId: 'c-7' },
     );
     expect(typeof id).toBe('string');
-    await settle();
+    await testTool.settle(30);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.command).toBeInstanceOf(Handled);
     expect(seen[0]?.command).toMatchObject({ customerId: 'c1', lines: 2 });
@@ -122,7 +105,7 @@ describe('[1.1] commands through a queue', () => {
   it('[1.1.3] a job whose data breaks the rules fails at once; a failing handler is tried again', async () => {
     const queue = await open();
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
-    const lifecycle = lifecycleOf([CreateOrderHandler]);
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
     await lifecycle.start();
     await workers.mount({ workers: [worker] });
     const invalid = await queue.add('orders.create-order', {
@@ -132,7 +115,7 @@ describe('[1.1] commands through a queue', () => {
     const failing = await queue.add('orders.create-order', {
       data: { customerId: 'c1', lines: 10 },
     });
-    await settle();
+    await testTool.settle(30);
     expect(await queue.getJob('orders.create-order', invalid)).toMatchObject({
       state: 'failed',
       attempts: 1,

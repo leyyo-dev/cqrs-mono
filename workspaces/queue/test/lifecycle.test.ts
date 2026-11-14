@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Container, Field, Injectable, Lifecycle, logger, OnShutdown, Registry } from '@leyyo/core';
+import { Field, Injectable, logger, OnShutdown } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
 import { QueueHost, queues, workers } from '@leyyo/queue';
 import { QueueMemory } from '@leyyo/queue/testing';
@@ -34,8 +35,6 @@ class BeforeWorkersStop {
   }
 }
 
-const settle = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 afterEach(async () => {
   await workers.stop();
   workers.$testReset();
@@ -50,14 +49,14 @@ describe('[3.1] the handlers and the workers of QueueHost', () => {
     const queue = QueueMemory.create().configure({ retries: 0, retryDelayMs: 1 }).attach();
     await queue.connect();
     const waiting = await queue.add('orders.ship-order', { data: { orderId: 'o-1' } });
-    const lifecycle = new Lifecycle({
-      container: new Container({
-        classes: [ShipOrderHandler, QueueHost, CqrsQueueHost, BeforeWorkersStop],
-      }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle([
+      ShipOrderHandler,
+      QueueHost,
+      CqrsQueueHost,
+      BeforeWorkersStop,
+    ]);
     await lifecycle.start();
-    await settle();
+    await testTool.settle(30);
     expect(worker.name).toBe('ShipOrderQueueWorker');
     expect(await queue.getJob('orders.ship-order', waiting)).toMatchObject({
       state: 'completed',

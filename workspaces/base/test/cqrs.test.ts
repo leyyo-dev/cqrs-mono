@@ -13,6 +13,7 @@ import {
   type AnyClass,
   type TraceSpan,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -25,26 +26,12 @@ import {
   type CommandExecutor,
   type QueryExecutor,
 } from '@leyyo/cqrs';
-import { lifecycleOf } from './support.ts';
 
 afterEach(() => {
   commands.$testReset();
   queries.$testReset();
   tracing.$testReset();
 });
-
-/** The DeveloperError a promise rejects with. */
-async function developerErrorOf(promise: Promise<unknown>): Promise<DeveloperError> {
-  try {
-    await promise;
-  } catch (e) {
-    if (e instanceof DeveloperError) {
-      return e;
-    }
-    throw e;
-  }
-  return expect.unreachable('no error');
-}
 
 describe('[1.1] commands', () => {
   it('[1.1.1] a command is validated, runs its handler from the container and returns its result', async () => {
@@ -65,7 +52,7 @@ describe('[1.1] commands', () => {
         return id;
       }
     }
-    const lifecycle = lifecycleOf([OrderStore, CreateOrderHandler]);
+    const lifecycle = testTool.lifecycle([OrderStore, CreateOrderHandler]);
     await lifecycle.start();
     const result = commands.send(Object.assign(new CreateOrder(), { customerId: 'c1' }));
     expectTypeOf(result).toEqualTypeOf<Promise<string>>();
@@ -89,7 +76,7 @@ describe('[1.1] commands', () => {
         seen.push(command.name);
       }
     }
-    const lifecycle = lifecycleOf([RenameOrderHandler]);
+    const lifecycle = testTool.lifecycle([RenameOrderHandler]);
     await lifecycle.start();
     const bad = Object.assign(new RenameOrder(), { name: { first: 'x' } });
     await expect(commands.send(bad)).rejects.toBeInstanceOf(ValidationError);
@@ -133,7 +120,7 @@ describe('[1.1] commands', () => {
         steps.push('note');
       }
     }
-    const lifecycle = lifecycleOf([PayOrderHandler, NoteOrderHandler]);
+    const lifecycle = testTool.lifecycle([PayOrderHandler, NoteOrderHandler]);
     await lifecycle.start();
     await commands.send(Object.assign(new PayOrder(), { isFailing: false }));
     await expect(
@@ -155,7 +142,7 @@ describe('[1.1] commands', () => {
         throw new TypeError('broken');
       }
     }
-    const lifecycle = lifecycleOf([TouchOrderHandler]);
+    const lifecycle = testTool.lifecycle([TouchOrderHandler]);
     await lifecycle.start();
     await expect(runInScope('test', () => commands.send(new TouchOrder()))).rejects.toBeInstanceOf(
       BaseError,
@@ -180,7 +167,7 @@ describe('[1.2] queries', () => {
         return Promise.resolve(query.orderId === 'o1' ? { id: 'o1' } : undefined);
       }
     }
-    const lifecycle = lifecycleOf([GetOrderHandler]);
+    const lifecycle = testTool.lifecycle([GetOrderHandler]);
     await lifecycle.start();
     const answer = queries.ask(Object.assign(new GetOrder(), { orderId: 'o1' }));
     expectTypeOf(answer).toEqualTypeOf<Promise<Order | undefined>>();
@@ -200,9 +187,11 @@ describe('[1.2] queries', () => {
         // nothing to do
       }
     }
-    const lifecycle = lifecycleOf([CloseOrderHandler]);
+    const lifecycle = testTool.lifecycle([CloseOrderHandler]);
     await lifecycle.start();
-    const error = await developerErrorOf(queries.ask(new CloseOrder() as QueryDto<void>));
+    const error = (await testTool.rejectionOf(
+      queries.ask(new CloseOrder() as QueryDto<void>),
+    )) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });
@@ -224,9 +213,9 @@ describe('[1.3] checks at start', () => {
         // nothing to do
       }
     }
-    const error = await developerErrorOf(
-      lifecycleOf([ShipOrderHandler, ShipOrderAgainHandler]).start(),
-    );
+    const error = (await testTool.rejectionOf(
+      testTool.lifecycle([ShipOrderHandler, ShipOrderAgainHandler]).start(),
+    )) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.duplicate-handler');
     expect(commands.has(ShipOrder)).toBe(false);
   });
@@ -234,13 +223,13 @@ describe('[1.3] checks at start', () => {
   it('[1.3.2] a command or a query without a handler fails the start', async () => {
     @Command()
     class ArchiveOrder extends CommandDto {}
-    const error = await developerErrorOf(lifecycleOf([]).start());
+    const error = (await testTool.rejectionOf(testTool.lifecycle([]).start())) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.no-handler');
     expect(error.params['messages']).toEqual([ArchiveOrder.name]);
     commands.$testReset();
     @Query()
     class CountOrders extends QueryDto<number> {}
-    const second = await developerErrorOf(lifecycleOf([]).start());
+    const second = (await testTool.rejectionOf(testTool.lifecycle([]).start())) as DeveloperError;
     expect(second.code).toBe('leyyo.cqrs.no-handler');
     expect(second.params['messages']).toEqual([CountOrders.name]);
   });
@@ -253,7 +242,9 @@ describe('[1.3] checks at start', () => {
         // nothing to do
       }
     }
-    const error = await developerErrorOf(lifecycleOf([PlainOrderHandler]).start());
+    const error = (await testTool.rejectionOf(
+      testTool.lifecycle([PlainOrderHandler]).start(),
+    )) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.not-a-message');
   });
 
@@ -266,14 +257,16 @@ describe('[1.3] checks at start', () => {
         // nothing to do
       }
     }
-    const error = await developerErrorOf(lifecycleOf([RefundOrderHandler]).start());
+    const error = (await testTool.rejectionOf(
+      testTool.lifecycle([RefundOrderHandler]).start(),
+    )) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.no-transaction');
   });
 
   it('[1.3.5] sending before the start, or a plain object, is a developer error', async () => {
     @Command()
     class HoldOrder extends CommandDto {}
-    const early = await developerErrorOf(commands.send(new HoldOrder()));
+    const early = (await testTool.rejectionOf(commands.send(new HoldOrder()))) as DeveloperError;
     expect(early.code).toBe('leyyo.cqrs.unknown-message');
     @CommandHandler(HoldOrder)
     class HoldOrderHandler implements CommandExecutor<HoldOrder> {
@@ -281,9 +274,9 @@ describe('[1.3] checks at start', () => {
         // nothing to do
       }
     }
-    const lifecycle = lifecycleOf([HoldOrderHandler]);
+    const lifecycle = testTool.lifecycle([HoldOrderHandler]);
     await lifecycle.start();
-    const plain = await developerErrorOf(commands.send({}));
+    const plain = (await testTool.rejectionOf(commands.send({}))) as DeveloperError;
     expect(plain.code).toBe('leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });
@@ -298,7 +291,9 @@ describe('[1.3] checks at start', () => {
     ) => void;
     @decorate
     class LockOrderHandler {}
-    const error = await developerErrorOf(lifecycleOf([LockOrderHandler]).start());
+    const error = (await testTool.rejectionOf(
+      testTool.lifecycle([LockOrderHandler]).start(),
+    )) as DeveloperError;
     expect(error.code).toBe('leyyo.cqrs.no-execute');
   });
 });
@@ -325,7 +320,7 @@ describe('[1.4] traces', () => {
         // nothing to do
       }
     }
-    const lifecycle = lifecycleOf([MergeOrdersHandler]);
+    const lifecycle = testTool.lifecycle([MergeOrdersHandler]);
     await lifecycle.start();
     await runInScope('test', async () => {
       await commands.send(Object.assign(new MergeOrders(), { into: 'o1' }));

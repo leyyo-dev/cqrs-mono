@@ -1,19 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Lifecycle } from '@leyyo/core';
 import {
   asl,
   ConflictError,
-  Container,
-  DeveloperError,
   Field,
   ForbiddenError,
-  Lifecycle,
   lifecycleExtensions,
   permissionCheck,
   provider,
-  Registry,
   UnprocessableContentError,
   type HandlerContext,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -144,19 +142,6 @@ class GetOrderHandler implements QueryExecutor<InstanceType<typeof HandledGet>> 
   }
 }
 
-/** The code of the DeveloperError a call throws. */
-function codeOf(call: () => unknown): string | undefined {
-  try {
-    call();
-  } catch (e) {
-    if (e instanceof DeveloperError) {
-      return e.code;
-    }
-    throw e;
-  }
-  return undefined;
-}
-
 let memory: MemoryHttpProvider;
 let lifecycle: Lifecycle;
 
@@ -205,12 +190,7 @@ beforeAll(async () => {
   commands.route(SentOldCreate, cqrsHttp('orders'));
   commands.route(SentCancel, cqrsHttp('orders'));
   queries.route(SentGet, cqrsHttp('orders'));
-  lifecycle = new Lifecycle({
-    container: new Container({
-      classes: [CreateOrderHandler, ArchiveOrderHandler, GetOrderHandler],
-    }),
-    registry: new Registry(),
-  });
+  lifecycle = testTool.lifecycle([CreateOrderHandler, ArchiveOrderHandler, GetOrderHandler]);
   await lifecycle.start();
 });
 
@@ -277,7 +257,9 @@ describe('[1.1] commands and queries over HTTP', () => {
 describe('[1.2] protection of the receiving side', () => {
   it('[1.2.1] serve without authorize fails with leyyo.cqrs.http.no-authorize', () => {
     const serve = cqrsHttpReceiver.serve.bind(cqrsHttpReceiver) as (served: object) => unknown;
-    expect(codeOf(() => serve({ commands: [HandledCreate] }))).toBe('leyyo.cqrs.http.no-authorize');
+    expect(testTool.codeOf(() => serve({ commands: [HandledCreate] }))).toBe(
+      'leyyo.cqrs.http.no-authorize',
+    );
   });
 
   it('[1.2.2] authorize sees every call; false answers 403 and runs no handler', async () => {
@@ -347,12 +329,12 @@ describe('[1.2] protection of the receiving side', () => {
   });
 
   it('[1.2.5] a class without @Command() or @Query() is refused when served', () => {
-    expect(codeOf(() => cqrsHttpReceiver.serve({ commands: [HandledGet] }, { authorize }))).toBe(
-      'leyyo.cqrs.http.not-a-message',
-    );
-    expect(codeOf(() => cqrsHttpReceiver.serve({ queries: [HandledCreate] }, { authorize }))).toBe(
-      'leyyo.cqrs.http.not-a-message',
-    );
+    expect(
+      testTool.codeOf(() => cqrsHttpReceiver.serve({ commands: [HandledGet] }, { authorize })),
+    ).toBe('leyyo.cqrs.http.not-a-message');
+    expect(
+      testTool.codeOf(() => cqrsHttpReceiver.serve({ queries: [HandledCreate] }, { authorize })),
+    ).toBe('leyyo.cqrs.http.not-a-message');
   });
 
   it('[1.2.6] the start fails when a served class has no local handler', () => {
@@ -364,7 +346,7 @@ describe('[1.2] protection of the receiving side', () => {
     cqrsHttpReceiver.serve({ commands: [SentCancel] }, { authorize });
     try {
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           cqrsHttpReceiver.checkHandlers();
         }),
       ).toBe('leyyo.cqrs.http.no-handler');

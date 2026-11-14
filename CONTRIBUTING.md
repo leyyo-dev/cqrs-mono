@@ -40,6 +40,8 @@ line, the metrics and the span of the base apply on both sides. A new transport 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
 - Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
+- Shared helpers come from `testTool` of `@leyyo/core/testing`: a lifecycle of its own
+  (`lifecycle`), the errors a call throws or rejects with, `settle` and `envOf` for the server keys.
 - A transport is tested with both sides in one process: two copies of a contract class, one
   routed and one handled (a class is never both). `cqrs-queue` runs on the memory queue of
   `@leyyo/queue/testing`, and against pg-boss on `my-postgres` when `QUEUE_PGBOSS_HOST` (or
