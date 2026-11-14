@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/cqrs-http",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Commands and queries of the Leyyo platform over HTTP: cqrsHttp routes a class to another service through an HttpClient (send and ask answer what its handler returns, its errors revived), cqrsHttpReceiver serves the local handlers at /leyyo/cqrs",
   "keywords": [
     "leyyo",
@@ -59,14 +59,14 @@
     "@leyyo/common-http": "^4.1.215",
     "@leyyo/core": "^4.1.215",
     "@leyyo/cqrs": "^0.1.0",
-    "@leyyo/http": "^4.1.33",
-    "@leyyo/server": "^4.1.64"
+    "@leyyo/http": "^4.1.34",
+    "@leyyo/server": "^4.1.65"
   },
   "devDependencies": {
     "@leyyo/common-http": "^4.1.215",
     "@leyyo/core": "^4.1.215",
     "@leyyo/cqrs": "*",
-    "@leyyo/http": "^4.1.33",
-    "@leyyo/server": "^4.1.64"
+    "@leyyo/http": "^4.1.34",
+    "@leyyo/server": "^4.1.65"
   }
 }
