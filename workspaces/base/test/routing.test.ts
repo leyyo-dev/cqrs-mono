@@ -1,14 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  ConflictError,
-  Container,
-  DeveloperError,
-  Field,
-  Lifecycle,
-  Registry,
-  ValidationError,
-  type AnyClass,
-} from '@leyyo/core';
+import { ConflictError, DeveloperError, Field, ValidationError } from '@leyyo/core';
 import {
   Command,
   CommandDto,
@@ -23,16 +14,12 @@ import {
   type CqrsTransport,
   type QueryExecutor,
 } from '@leyyo/cqrs';
+import { lifecycleOf } from './support.ts';
 
 afterEach(() => {
   commands.$testReset();
   queries.$testReset();
 });
-
-/** A lifecycle that sees only the given classes. */
-function lifecycleOf(classes: readonly AnyClass[]): Lifecycle {
-  return new Lifecycle({ container: new Container({ classes }), registry: new Registry() });
-}
 
 /** The DeveloperError a call throws or a promise rejects with. */
 async function developerErrorOf(work: () => unknown): Promise<DeveloperError> {

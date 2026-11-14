@@ -70,7 +70,11 @@ const order = await queries.ask(Object.assign(new GetOrder(), { orderId: id }));
   handler without `execute`, or `{ transaction: true }` without a configured transaction fails
   the start (`DeveloperError` `leyyo.cqrs.no-handler`, `duplicate-handler`, `not-a-message`,
   `no-execute`, `no-transaction`). Sending a message without a handler, before the start or a
-  plain object, is `leyyo.cqrs.unknown-message`.
+  plain object, is `leyyo.cqrs.unknown-message`. A message received from a transport while the
+  application starts (a queue's worker that starts at bootstrap) waits until the handlers are
+  mounted. After the drain the handlers are forgotten, unless a host holds them
+  (`cqrsLifecycle.hold()` / `.release()`): `@leyyo/cqrs-queue` holds them until the workers of
+  the queues stopped at shutdown.
 - A call runs in the context of the caller (its correlation id, its user): the message is
   validated with the field rules of its class first (`ValidationError` of `@leyyo/core`, the
   handler is not called), then the handler runs. Every call writes a line (`info` for commands,

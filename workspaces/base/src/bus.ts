@@ -90,6 +90,11 @@ export class CqrsBus {
   private readonly _forgotten = new WeakSet<AnyClass>();
   private _transaction: CommandTransaction | undefined;
   private _isMounted = false;
+  /**
+   * Set while the application starts and the handlers are not mounted yet: a message received from
+   * a transport (a queue's worker that started at bootstrap) waits for it instead of failing.
+   */
+  private _starting: { readonly promise: Promise<void>; readonly open: () => void } | undefined;
 
   constructor(spec: BusSpec) {
     this._spec = spec;
@@ -263,12 +268,36 @@ export class CqrsBus {
       });
     }
     this._isMounted = true;
+    this._openGate();
   }
 
-  /** Forgets the handlers; the lifecycle calls it after the drain hooks. */
+  /**
+   * The application starts: until `mount` (or `unmount`, when the start fails), a message received
+   * from a transport waits for its handler. The lifecycle calls it before the bootstrap hooks.
+   */
+  starting(): void {
+    if (this._isMounted || this._starting !== undefined) {
+      return;
+    }
+    let open: () => void = () => undefined;
+    const promise = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    this._starting = { promise, open };
+  }
+
+  /** Forgets the handlers; the lifecycle calls it after the drain hooks (or after a hold ends). */
   unmount(): void {
     this._routes.clear();
     this._isMounted = false;
+    this._openGate();
+  }
+
+  /** Lets the received messages that wait for the start go on. */
+  private _openGate(): void {
+    const starting = this._starting;
+    this._starting = undefined;
+    starting?.open();
   }
 
   /**
@@ -297,10 +326,15 @@ export class CqrsBus {
    * @throws {DeveloperError} `leyyo.cqrs.unknown-message` when the class has no local handler.
    * @throws {ValidationError} when the data does not pass the field rules of the class.
    */
-  receive(message: AnyClass, data: unknown): Promise<unknown> {
+  async receive(message: AnyClass, data: unknown): Promise<unknown> {
+    const starting = this._starting;
+    if (starting !== undefined && !this._routes.has(message)) {
+      // Taken before the handlers were mounted (a worker that starts at bootstrap): it waits.
+      await starting.promise;
+    }
     const route = this._routes.get(message);
     if (route === undefined) {
-      return Promise.reject(this._unknown(message));
+      throw this._unknown(message);
     }
     return this._run(message, data, { route });
   }
@@ -362,6 +396,7 @@ export class CqrsBus {
    */
   $testReset(): void {
     this.unmount();
+    this._starting = undefined;
     this._transports.clear();
     this._transaction = undefined;
     for (const cls of registry.classesBy(this._spec.messageDef())) {

@@ -2,13 +2,10 @@ import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
 import {
   asl,
   BaseError,
-  Container,
   DeveloperError,
   Field,
   inject,
   Injectable,
-  Lifecycle,
-  Registry,
   runInScope,
   stereotypes,
   tracing,
@@ -28,17 +25,13 @@ import {
   type CommandExecutor,
   type QueryExecutor,
 } from '@leyyo/cqrs';
+import { lifecycleOf } from './support.ts';
 
 afterEach(() => {
   commands.$testReset();
   queries.$testReset();
   tracing.$testReset();
 });
-
-/** A lifecycle that sees only the given classes. */
-function lifecycleOf(classes: readonly AnyClass[]): Lifecycle {
-  return new Lifecycle({ container: new Container({ classes }), registry: new Registry() });
-}
 
 /** The DeveloperError a promise rejects with. */
 async function developerErrorOf(promise: Promise<unknown>): Promise<DeveloperError> {

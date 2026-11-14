@@ -64,6 +64,10 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
 - Called at import, it makes a `@Worker` class with one `@OnJob` method for the queue (named
   `ShipOrderQueueWorker`; `{ queue, connection }` for another connection), which `QueueHost`
   starts with the other workers. It returns the class, for `workers.mount({ workers })` in tests.
+- `QueueHost` starts the workers at bootstrap and stops them at shutdown. A job taken before the
+  handlers are mounted waits for them, and `CqrsQueueHost` (joins the application on import)
+  keeps them mounted until the workers stopped, so no job fails with
+  `leyyo.cqrs.unknown-message` while the application starts or stops.
 - Every job runs the `@CommandHandler` of the class here through `commands.receive`: the fields
   are cast and validated with the field rules of the class, then the handler runs (inside the
   transaction when it asks for one), with the log line, the metrics and the span of

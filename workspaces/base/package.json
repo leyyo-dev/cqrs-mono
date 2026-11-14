@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/cqrs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Commands and queries of the Leyyo platform: @Command and @Query DTOs, one @CommandHandler or @QueryHandler each, commands.send and queries.ask with validation, a log line, metrics and a trace span, and routes to the transports that carry them to another service",
   "keywords": [
     "leyyo",
@@ -55,11 +55,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/app-infra": "^0.1.32",
+    "@leyyo/app-infra": "^0.1.35",
     "@leyyo/core": "^4.1.215"
   },
   "devDependencies": {
-    "@leyyo/app-infra": "^0.1.32",
+    "@leyyo/app-infra": "^0.1.35",
     "@leyyo/core": "^4.1.215"
   },
   "peerDependenciesMeta": {

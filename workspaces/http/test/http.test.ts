@@ -3,11 +3,16 @@ import {
   asl,
   ConflictError,
   Container,
+  DeveloperError,
   Field,
+  ForbiddenError,
   Lifecycle,
+  lifecycleExtensions,
+  permissionCheck,
   provider,
   Registry,
   UnprocessableContentError,
+  type HandlerContext,
 } from '@leyyo/core';
 import {
   Command,
@@ -28,8 +33,13 @@ import {
   type HttpClientReply,
   type HttpClientRequest,
 } from '@leyyo/http';
-import { httpServer, MemoryHttpProvider, type HttpReply } from '@leyyo/server';
-import { cqrsHttp, cqrsHttpReceiver, CqrsMessageNotFoundError } from '@leyyo/cqrs-http';
+import { httpMaintenance, httpServer, MemoryHttpProvider, type HttpReply } from '@leyyo/server';
+import {
+  cqrsHttp,
+  cqrsHttpReceiver,
+  CqrsMessageNotFoundError,
+  type CqrsHttpCall,
+} from '@leyyo/cqrs-http';
 
 interface OrderView {
   readonly id: string;
@@ -90,7 +100,24 @@ const HandledGet = (() => {
   return GetOrder;
 })();
 
+// A command served with a permission of its own; handled here, never routed.
+const HandledArchive = (() => {
+  @Command()
+  class ArchiveOrder extends CommandDto {
+    @Field('string') orderId!: string;
+  }
+  return ArchiveOrder;
+})();
+
 const correlations: (string | undefined)[] = [];
+// What `authorize` answers, and the calls it saw.
+let isAllowed = true;
+const authorized: CqrsHttpCall[] = [];
+function authorize(call: CqrsHttpCall, ctx: HandlerContext): boolean {
+  expect(ctx).toBeDefined();
+  authorized.push(call);
+  return isAllowed;
+}
 
 @CommandHandler(HandledCreate)
 class CreateOrderHandler implements CommandExecutor<InstanceType<typeof HandledCreate>> {
@@ -103,11 +130,31 @@ class CreateOrderHandler implements CommandExecutor<InstanceType<typeof HandledC
   }
 }
 
+@CommandHandler(HandledArchive)
+class ArchiveOrderHandler implements CommandExecutor<InstanceType<typeof HandledArchive>> {
+  execute(): void {
+    // Nothing to do; the test only checks who may call it.
+  }
+}
+
 @QueryHandler(HandledGet)
 class GetOrderHandler implements QueryExecutor<InstanceType<typeof HandledGet>> {
   execute(query: InstanceType<typeof HandledGet>): OrderView {
     return { id: query.orderId, lines: 2 };
   }
+}
+
+/** The code of the DeveloperError a call throws. */
+function codeOf(call: () => unknown): string | undefined {
+  try {
+    call();
+  } catch (e) {
+    if (e instanceof DeveloperError) {
+      return e.code;
+    }
+    throw e;
+  }
+  return undefined;
 }
 
 let memory: MemoryHttpProvider;
@@ -144,7 +191,13 @@ async function serve(request: HttpClientRequest): Promise<HttpClientReply> {
 
 beforeAll(async () => {
   memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
-  const controller = cqrsHttpReceiver.serve({ commands: [HandledCreate], queries: [HandledGet] });
+  const controller = cqrsHttpReceiver.serve(
+    {
+      commands: [HandledCreate, { type: HandledArchive, permission: 'orders.archive' }],
+      queries: [HandledGet],
+    },
+    { authorize },
+  );
   httpServer.mount({ controllers: [controller] });
   MemoryHttpClientProvider.create().client({ timeoutMs: 1000 }).handle(serve).attach();
   new HttpClient({ name: 'orders', baseUrl: 'http://orders.test/orders-api' }).attach();
@@ -153,7 +206,9 @@ beforeAll(async () => {
   commands.route(SentCancel, cqrsHttp('orders'));
   queries.route(SentGet, cqrsHttp('orders'));
   lifecycle = new Lifecycle({
-    container: new Container({ classes: [CreateOrderHandler, GetOrderHandler] }),
+    container: new Container({
+      classes: [CreateOrderHandler, ArchiveOrderHandler, GetOrderHandler],
+    }),
     registry: new Registry(),
   });
   await lifecycle.start();
@@ -216,5 +271,112 @@ describe('[1.1] commands and queries over HTTP', () => {
       body: {},
     });
     expect(reply.status).toBe(404);
+  });
+});
+
+describe('[1.2] protection of the receiving side', () => {
+  it('[1.2.1] serve without authorize fails with leyyo.cqrs.http.no-authorize', () => {
+    const serve = cqrsHttpReceiver.serve.bind(cqrsHttpReceiver) as (served: object) => unknown;
+    expect(codeOf(() => serve({ commands: [HandledCreate] }))).toBe('leyyo.cqrs.http.no-authorize');
+  });
+
+  it('[1.2.2] authorize sees every call; false answers 403 and runs no handler', async () => {
+    const before = correlations.length;
+    isAllowed = false;
+    try {
+      const reply = await memory.inject({
+        method: 'POST',
+        path: '/orders-api/leyyo/cqrs/commands/CreateOrder',
+        body: { customerId: 'c1', lines: 2 },
+      });
+      expect(reply.status).toBe(403);
+      await expect(
+        commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    } finally {
+      isAllowed = true;
+    }
+    expect(correlations.length).toBe(before);
+    expect(authorized.at(-1)).toMatchObject({ kind: 'command', name: 'CreateOrder' });
+  });
+
+  it('[1.2.3] a permission of a class is asked with no fallback: 403 without a hook', async () => {
+    const inject = (): Promise<HttpReply> =>
+      memory.inject({
+        method: 'POST',
+        path: '/orders-api/leyyo/cqrs/commands/ArchiveOrder',
+        body: { orderId: 'o1' },
+      });
+    expect((await inject()).status).toBe(403);
+    expect(authorized.at(-1)).toMatchObject({ name: 'ArchiveOrder', permission: 'orders.archive' });
+    let granted = false;
+    permissionCheck.use((action) => (action === 'orders.archive' ? granted : undefined));
+    try {
+      expect((await inject()).status).toBe(403);
+      granted = true;
+      expect((await inject()).status).toBe(200);
+    } finally {
+      permissionCheck.$testReset();
+    }
+  });
+
+  it('[1.2.4] the maintenance of the hub turns the routes off; other routes stay', async () => {
+    const inject = (): Promise<HttpReply> =>
+      memory.inject({
+        method: 'POST',
+        path: '/orders-api/leyyo/cqrs/queries/GetOrder',
+        body: { orderId: 'o7' },
+      });
+    try {
+      httpMaintenance.$testApply('on', { controller: 'OtherController' });
+      expect((await inject()).status).toBe(200);
+      httpMaintenance.$testApply('on', {
+        controller: 'CqrsController',
+        until: new Date(Date.now() + 60_000).toISOString(),
+      });
+      const reply = await inject();
+      expect(reply.status).toBe(503);
+      expect(reply.headers['Retry-After']).toBeDefined();
+      httpMaintenance.$testReset();
+      httpMaintenance.$testApply('on', {});
+      expect((await inject()).status).toBe(503);
+    } finally {
+      httpMaintenance.$testReset();
+    }
+    expect((await inject()).status).toBe(200);
+  });
+
+  it('[1.2.5] a class without @Command() or @Query() is refused when served', () => {
+    expect(codeOf(() => cqrsHttpReceiver.serve({ commands: [HandledGet] }, { authorize }))).toBe(
+      'leyyo.cqrs.http.not-a-message',
+    );
+    expect(codeOf(() => cqrsHttpReceiver.serve({ queries: [HandledCreate] }, { authorize }))).toBe(
+      'leyyo.cqrs.http.not-a-message',
+    );
+  });
+
+  it('[1.2.6] the start fails when a served class has no local handler', () => {
+    expect(lifecycleExtensions.list().map((e) => e.name)).toContain('leyyo.cqrs.http.served');
+    expect(() => {
+      cqrsHttpReceiver.checkHandlers();
+    }).not.toThrow();
+    // SentCancel is routed to another service, so it has no handler here.
+    cqrsHttpReceiver.serve({ commands: [SentCancel] }, { authorize });
+    try {
+      expect(
+        codeOf(() => {
+          cqrsHttpReceiver.checkHandlers();
+        }),
+      ).toBe('leyyo.cqrs.http.no-handler');
+    } finally {
+      cqrsHttpReceiver.$testReset();
+      cqrsHttpReceiver.serve(
+        {
+          commands: [HandledCreate, { type: HandledArchive, permission: 'orders.archive' }],
+          queries: [HandledGet],
+        },
+        { authorize },
+      );
+    }
   });
 });

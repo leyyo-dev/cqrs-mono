@@ -40,6 +40,15 @@ transport)`); the sender's code does not change.
 - The HTTP endpoints are `POST /leyyo/cqrs/commands/{Name}` and `/leyyo/cqrs/queries/{Name}` below
   the context path, served by a controller whose FQN is in Leyyo's scope; only the classes the
   service names are served (`cqrsHttpReceiver.serve`), another name is 404.
+- The endpoints run commands that change state, so they are never open: `serve` requires
+  `authorize` (`leyyo.cqrs.http.no-authorize` without it), asked before every call (`false` is
+  403), and a served class may name a permission of its own, asked of `permissionCheck` with no
+  fallback (403 without a security hook). A served class must be `@Command()` / `@Query()`
+  (`leyyo.cqrs.http.not-a-message`) and have its local handler at start
+  (`leyyo.cqrs.http.no-handler`).
+- The maintenance of `@leyyo/server` never turns off a controller whose FQN is in Leyyo's scope
+  (the probes, the metrics); the receiving side asks it itself, as for an application controller
+  named `CqrsController`, so a maintenance command turns these routes off (503).
 - The command and query classes live in the handling service's `{name}-contracts` package (the
   leyyo `mon` rule), as its gRPC contracts do: both sides import the same class with the same
   field rules. They are named by their class name on the wire, so a name is used once per service.

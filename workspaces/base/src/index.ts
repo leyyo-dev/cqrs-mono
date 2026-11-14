@@ -1,6 +1,8 @@
 import './guard.ts';
 import './extension.ts';
 
+export { cqrsLifecycle, type CqrsLifecycle } from './extension.ts';
+
 export type { CommandTransaction, CqrsCall, CqrsTransport } from './bus.ts';
 export {
   Command,

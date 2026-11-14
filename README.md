@@ -39,7 +39,7 @@ const orderId = await commands.send(createOrder);
 
 // The handling service: its handlers, and the transports that reach them.
 cqrsQueueWorker(ShipOrder, 'orders.ship-order');
-cqrsHttpReceiver.serve({ commands: [CreateOrder] });
+cqrsHttpReceiver.serve({ commands: [CreateOrder] }, { authorize: (call, ctx) => isCaller(ctx) });
 ```
 
 ## Commands

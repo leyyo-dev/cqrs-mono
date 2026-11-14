@@ -60,23 +60,43 @@ const id = await commands.send(Object.assign(new CreateOrder(), { customerId }))
 ## Handling
 
 ```ts
+import { AUTH_SCHEME } from '@leyyo/core';
 import { cqrsHttpReceiver } from '@leyyo/cqrs-http';
-import { CreateOrder, GetOrder } from '@leyyo/orders-contracts';
+import { CancelOrder, CreateOrder, GetOrder } from '@leyyo/orders-contracts';
 
-cqrsHttpReceiver.serve({ commands: [CreateOrder], queries: [GetOrder] });
+cqrsHttpReceiver.serve(
+  {
+    commands: [CreateOrder, { type: CancelOrder, permission: 'orders.cancel' }],
+    queries: [GetOrder],
+  },
+  { authorize: (call, ctx) => ctx.find(AUTH_SCHEME) === 'jwt' },
+);
 ```
 
 - Called at import, before the server is mounted, it makes the controller (once; later calls add
-  classes) that serves `POST /leyyo/cqrs/commands/{Name}` and `POST /leyyo/cqrs/queries/{Name}`
-  below the context path. Its FQN is in Leyyo's scope, so the server lets it under `/leyyo/`.
+  classes, each with the options it was served with) that serves
+  `POST /leyyo/cqrs/commands/{Name}` and `POST /leyyo/cqrs/queries/{Name}` below the context
+  path. Its FQN is in Leyyo's scope, so the server lets it under `/leyyo/`.
+- The endpoints run commands that change state, so they are never open: `authorize` is required
+  (`leyyo.cqrs.http.no-authorize` without it). It runs before every call, after the middleware of
+  the application (`pipeline.use(...)`, e.g. `@Authenticate` of `@leyyo/security`) wrote the
+  caller into the context, and sees the kind, the name, the class and its permission; `false`
+  answers 403 `ForbiddenError`, a thrown `UnauthorizedError` 401. A service that trusts every
+  caller says so: `authorize: () => true`.
+- A class given as `{ type, permission }` also needs that permission:
+  `permissionCheck.has(permission)` of `@leyyo/core` with no fallback, so without the hook of a
+  security package it is 403.
 - Only the classes given are served; another name answers 404 `CqrsMessageNotFoundError`. Two
-  classes of one name are `leyyo.cqrs.http.duplicate-name`.
+  classes of one name are `leyyo.cqrs.http.duplicate-name`; a class without `@Command()` (in
+  `commands`) or `@Query()` (in `queries`) is `leyyo.cqrs.http.not-a-message`; a served class
+  without its local handler fails the start with `leyyo.cqrs.http.no-handler`.
+- The maintenance commands of the hub turn these routes off like the application's own (503
+  `RouteMaintenanceError`, with `Retry-After` when the end is known): every route, the path, or
+  `controller: 'CqrsController'`. The probes and the metrics of Leyyo stay on.
 - Every call runs the local handler through `commands.receive` / `queries.receive` (the field
   rules, the transaction, the log line, the metrics and the span of `@leyyo/cqrs`) in the context
   of the request (its correlation id, its caller) and answers 200 with what the handler returns
   (no body for nothing). Errors are answered as every error of the server.
-- The endpoints are the service's own: protect them as its other routes (the gateway, the
-  security middleware of the application).
 
 ## Tests
 
