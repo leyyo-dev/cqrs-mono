@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/cqrs-queue",
-  "version": "0.1.5",
+  "version": "2.0.0",
   "description": "Commands of the Leyyo platform through a job queue: cqrsQueue routes a command class to a queue (send answers the id of the job), cqrsQueueWorker runs the jobs with the local handler of the command class",
   "keywords": [
     "leyyo",
@@ -56,16 +56,16 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.215",
-    "@leyyo/cqrs": "^0.1.0",
-    "@leyyo/queue": "^0.1.29"
+    "@leyyo/core": "^2.0.0",
+    "@leyyo/cqrs": "^2.0.0",
+    "@leyyo/queue": "^2.0.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.223",
+    "@leyyo/core": "^2.0.0",
     "@leyyo/cqrs": "*",
-    "@leyyo/queue": "^0.1.29",
-    "@leyyo/queue-pgboss": "^0.1.29",
-    "@leyyo/sql": "^4.1.33",
-    "@leyyo/sql-postgres": "^4.1.33"
+    "@leyyo/queue": "^2.0.0",
+    "@leyyo/queue-pgboss": "^2.0.0",
+    "@leyyo/sql": "^2.0.0",
+    "@leyyo/sql-postgres": "^2.0.0"
   }
 }
