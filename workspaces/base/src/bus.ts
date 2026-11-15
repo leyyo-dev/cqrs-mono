@@ -47,6 +47,19 @@ export interface CqrsTransport {
   send(message: object, call: CqrsCall): Promise<unknown>;
 }
 
+/**
+ * What came with a message received from a transport, beside its fields: the handler gets it as
+ * the second argument of `execute` (`{}` for a message sent in the same process).
+ */
+export interface CqrsReceived {
+  /**
+   * The version of the data's schema the sender wrote (the `dataVersion` of a job). The fields
+   * are validated with the current class before the handler runs, so an older version that no
+   * longer passes its rules fails there; the handler can read it to treat an older shape.
+   */
+  readonly dataVersion?: number;
+}
+
 /** What a bus is about: its kind and the decorators of its messages and handlers. */
 export interface BusSpec {
   readonly kind: CqrsKind;
@@ -60,7 +73,7 @@ export interface BusSpec {
 
 /** A handler instance; its `execute` is checked at mount. */
 interface Executor {
-  execute(message: unknown): unknown;
+  execute(message: unknown, received: CqrsReceived): unknown;
 }
 
 /** The handler of one message class, ready to run. */
@@ -73,7 +86,7 @@ interface Route {
 
 /** Where one call goes: the local handler, or the transport of a routed class. */
 type Target =
-  | { readonly route: Route; readonly transport?: undefined }
+  | { readonly route: Route; readonly transport?: undefined; readonly received?: CqrsReceived }
   | { readonly route?: undefined; readonly transport: CqrsTransport };
 
 /**
@@ -322,11 +335,12 @@ export class CqrsBus {
 
   /**
    * Runs a message that came from another service through a transport with its local handler:
-   * `data` is its fields as they travelled, cast and validated with the field rules of the class.
+   * `data` is its fields as they travelled, cast and validated with the field rules of the class;
+   * `received` (its `dataVersion`) reaches the handler as the second argument of `execute`.
    * @throws {DeveloperError} `leyyo.cqrs.unknown-message` when the class has no local handler.
    * @throws {ValidationError} when the data does not pass the field rules of the class.
    */
-  async receive(message: AnyClass, data: unknown): Promise<unknown> {
+  async receive(message: AnyClass, data: unknown, received: CqrsReceived = {}): Promise<unknown> {
     const starting = this._starting;
     if (starting !== undefined && !this._routes.has(message)) {
       // Taken before the handlers were mounted (a worker that starts at bootstrap): it waits.
@@ -336,7 +350,7 @@ export class CqrsBus {
     if (route === undefined) {
       throw this._unknown(message);
     }
-    return this._run(message, data, { route });
+    return this._run(message, data, { route, received });
   }
 
   /** Validates, runs the target, and writes the line, the metrics and the span of the call. */
@@ -352,14 +366,19 @@ export class CqrsBus {
       }
       const { route } = target;
       const work = (): Promise<unknown> =>
-        Promise.resolve().then(() => route.instance.execute(input));
+        Promise.resolve().then(() => route.instance.execute(input, target.received ?? {}));
       return route.isTransactional && this._transaction !== undefined
         ? this._transaction(work)
         : work();
     };
+    const dataVersion = target.transport === undefined ? target.received?.dataVersion : undefined;
     const fields =
       target.transport === undefined
-        ? { [kind]: name, handler: target.route.handler }
+        ? {
+            [kind]: name,
+            handler: target.route.handler,
+            ...(dataVersion === undefined ? {} : { dataVersion }),
+          }
         : { [kind]: name, transport: target.transport.tech };
     try {
       const result = await (span === undefined ? run() : span.within(run));

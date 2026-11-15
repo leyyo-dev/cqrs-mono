@@ -75,6 +75,19 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
 - Data that does not pass the field rules fails the job at once (`ValidationError`); an error of
   the handler is a failed try, tried again as the queue says, and the job stays `failed` after
   its last try.
+- The job's `dataVersion` reaches the handler as the second argument of `execute`
+  (`execute(command, { dataVersion })`); the fields are still validated with the current class.
+- The publishers of the queue are trusted: a queue carries no caller, so the command runs as the
+  system, whoever added the job. Keep the writers of the queue to the services of its policy, or
+  give `authorize`, which runs before the handler of every job with what the job carries (its
+  queue, id, try, `dataVersion`, headers and raw data); `false` fails the try with
+  `ForbiddenError`, tried again as the queue says:
+
+  ```ts
+  cqrsQueueWorker(ShipOrder, 'orders.ship-order', {
+    authorize: (call) => call.headers['Caller'] === 'sales-service',
+  });
+  ```
 
 ## Tests
 

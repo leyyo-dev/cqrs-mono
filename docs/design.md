@@ -37,6 +37,9 @@ transport)`); the sender's code does not change.
 - The receiving side never runs a handler itself: `commands.receive(Class, data)` runs it through
   the bus, so validation, the transaction, the log line, the metrics and the span are the same as
   for a local call.
+- A queue carries no caller: `cqrsQueueWorker` trusts the publishers of its queue unless it is
+  given `authorize`, asked before the handler of every job (`false` is `ForbiddenError`). The
+  job's `dataVersion` goes on to the handler (`CqrsReceived`).
 - The HTTP endpoints are `POST /leyyo/cqrs/commands/{Name}` and `/leyyo/cqrs/queries/{Name}` below
   the context path, served by a controller whose FQN is in Leyyo's scope; only the classes the
   service names are served (`cqrsHttpReceiver.serve`), another name is 404.

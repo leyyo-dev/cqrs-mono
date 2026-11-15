@@ -7,7 +7,7 @@ import {
   type AnyClass,
   type UniversalDecorator,
 } from '@leyyo/core';
-import { CqrsBus, type CqrsTransport, type HandlerEntryOptions } from './bus.ts';
+import { CqrsBus, type CqrsReceived, type CqrsTransport, type HandlerEntryOptions } from './bus.ts';
 import { FQN } from './fqn.ts';
 import './stereotypes.ts';
 
@@ -29,8 +29,11 @@ export type QueryResultOf<Q> = Q extends QueryDto<infer R> ? R : unknown;
 
 /** What a query handler implements: `execute` answers the query, already validated. */
 export interface QueryExecutor<Q extends QueryDto<unknown>> {
-  /** Answers the query; it only reads, never changes state. */
-  execute(query: Q): Promise<QueryResultOf<Q>> | QueryResultOf<Q>;
+  /**
+   * Answers the query; it only reads, never changes state. `received` says what came with a query
+   * from a transport; `{}` for one asked in the same process.
+   */
+  execute(query: Q, received?: CqrsReceived): Promise<QueryResultOf<Q>> | QueryResultOf<Q>;
 }
 
 /** The queries of the process: `await queries.ask(getOrder)`. */
@@ -57,11 +60,12 @@ export interface QueryPool {
   ask<R>(query: QueryDto<R>): Promise<R>;
   /**
    * Answers a query that came from another service with its local handler, as `ask` does: `data`
-   * is its fields as they travelled, cast and validated with the field rules of the class.
+   * is its fields as they travelled, cast and validated with the field rules of the class;
+   * `received` reaches the handler.
    * @throws {DeveloperError} `leyyo.cqrs.unknown-message` when the class has no handler here.
    * @throws {ValidationError} when the data does not pass the field rules.
    */
-  receive(query: AnyClass, data: unknown): Promise<unknown>;
+  receive(query: AnyClass, data: unknown, received?: CqrsReceived): Promise<unknown>;
   /** Whether the query class has a handler here; `false` before the application starts. */
   has(query: AnyClass): boolean;
   /** Whether the query class is routed to a transport. */
@@ -137,8 +141,8 @@ class QueryPoolImpl implements QueryPool {
     return (await this.bus.dispatch(query)) as R;
   }
 
-  receive(query: AnyClass, data: unknown): Promise<unknown> {
-    return this.bus.receive(query, data);
+  receive(query: AnyClass, data: unknown, received: CqrsReceived = {}): Promise<unknown> {
+    return this.bus.receive(query, data, received);
   }
 
   has(query: AnyClass): boolean {

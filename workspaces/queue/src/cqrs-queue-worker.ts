@@ -1,20 +1,59 @@
-import type { AnyClass } from '@leyyo/core';
+import { ForbiddenError, type AnyClass, type HandlerContext } from '@leyyo/core';
 import { commands, type CommandDto } from '@leyyo/cqrs';
-import { OnJob, Worker } from '@leyyo/queue';
+import { OnJob, QUEUE_JOB, Worker } from '@leyyo/queue';
 import { cqrsQueueOptionsOf, type CqrsQueueTarget } from './cqrs-queue.ts';
+
+/** One job of a queue of commands, as `authorize` sees it. */
+export interface CqrsQueueCall {
+  /** The command class the worker runs. */
+  readonly type: AnyClass;
+  /** Its class name (`CreateOrder`). */
+  readonly name: string;
+  /** The queue the job came from. */
+  readonly queue: string;
+  /** The id the queue system gave the job. */
+  readonly jobId: string;
+  /** The try that runs now, 1 for the first. */
+  readonly attempt: number;
+  /** The version of the data's schema the sender wrote. */
+  readonly dataVersion: number;
+  /** The own headers of the job, as the sender added them. */
+  readonly headers: Readonly<Record<string, string>>;
+  /** The fields of the command as they travelled, not validated yet. */
+  readonly data: unknown;
+}
+
+/**
+ * Decides whether a job of the queue may run its command: `false` fails the try with
+ * `ForbiddenError` (tried again as the queue says, like every failed try); throwing fails it with
+ * that error. A queue carries no caller of its own: what `authorize` can check is what the job
+ * carries (its headers, its data) and the policy of the queue.
+ */
+export type CqrsQueueAuthorize = (
+  call: CqrsQueueCall,
+  ctx: HandlerContext,
+) => boolean | Promise<boolean>;
 
 /** Options of `cqrsQueueWorker`. */
 export interface CqrsQueueWorkerOptions {
   /** How many jobs of the queue this process runs at once; 1 by default. */
   readonly concurrency?: number;
+  /**
+   * Runs before the handler of every job. Without it, whoever can add jobs to the queue is
+   * trusted: the command runs as the system, with no caller (the queue does not carry the
+   * sender's identity), so keep the writers of the queue to the services of its policy.
+   */
+  readonly authorize?: CqrsQueueAuthorize;
 }
 
 /**
  * The worker of a queue of commands, in the service that handles them: every job of the queue
  * runs the local `@CommandHandler` of `command` through `commands.receive`, so the field rules,
- * the transaction, the log line, the metrics and the span of `@leyyo/cqrs` apply. Data that does
- * not pass the field rules fails the job at once; an error of the handler is a failed try, tried
- * again as the queue says.
+ * the transaction, the log line, the metrics and the span of `@leyyo/cqrs` apply; the job's
+ * `dataVersion` reaches the handler (`execute(command, { dataVersion })`). With
+ * `options.authorize`, it decides first (`false` is `ForbiddenError`); without it the publishers
+ * of the queue are trusted. Data that does not pass the field rules fails the job at once; an
+ * error of the handler is a failed try, tried again as the queue says.
  * ```ts
  * cqrsQueueWorker(CreateOrder, 'orders.create-order', { concurrency: 5 });
  * ```
@@ -29,15 +68,30 @@ export function cqrsQueueWorker(
 ): AnyClass {
   const { queue, connection } = cqrsQueueOptionsOf(target);
   const handled: AnyClass = command;
+  const { authorize } = options;
 
   @Worker(connection === undefined ? undefined : { connection })
   class CqrsQueueWorker {
-    /**
-     *
-     */
+    /** Runs one job: `authorize` when given, then the local handler of the command. */
     @OnJob(queue, options.concurrency === undefined ? {} : { concurrency: options.concurrency })
-    async run(data: unknown): Promise<void> {
-      await commands.receive(handled, data);
+    async run(data: unknown, ctx: HandlerContext): Promise<void> {
+      const job = ctx.get(QUEUE_JOB);
+      if (authorize !== undefined) {
+        const call: CqrsQueueCall = {
+          type: handled,
+          name: handled.name,
+          queue: job.queue,
+          jobId: job.id,
+          attempt: job.attempt,
+          dataVersion: job.dataVersion,
+          headers: job.headers,
+          data,
+        };
+        if (!(await authorize(call, ctx))) {
+          throw new ForbiddenError({ command: handled.name, queue: job.queue, jobId: job.id });
+        }
+      }
+      await commands.receive(handled, data, { dataVersion: job.dataVersion });
     }
   }
 

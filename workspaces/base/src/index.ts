@@ -3,7 +3,7 @@ import './extension.ts';
 
 export { cqrsLifecycle, type CqrsLifecycle } from './extension.ts';
 
-export type { CommandTransaction, CqrsCall, CqrsTransport } from './bus.ts';
+export type { CommandTransaction, CqrsCall, CqrsReceived, CqrsTransport } from './bus.ts';
 export {
   Command,
   CommandDto,

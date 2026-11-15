@@ -10,6 +10,7 @@ import {
 import {
   CqrsBus,
   type CommandTransaction,
+  type CqrsReceived,
   type CqrsTransport,
   type HandlerEntryOptions,
 } from './bus.ts';
@@ -37,8 +38,11 @@ export type CommandResultOf<C> = C extends CommandDto<infer R> ? R : unknown;
  * at most one value.
  */
 export interface CommandExecutor<C extends CommandDto<unknown>> {
-  /** Runs the command; it may change state and publish events. */
-  execute(command: C): Promise<CommandResultOf<C>> | CommandResultOf<C>;
+  /**
+   * Runs the command; it may change state and publish events. `received` says what came with a
+   * command from a transport (its `dataVersion`); `{}` for one sent in the same process.
+   */
+  execute(command: C, received?: CqrsReceived): Promise<CommandResultOf<C>> | CommandResultOf<C>;
 }
 
 /** Options of `@CommandHandler`. */
@@ -88,11 +92,12 @@ export interface CommandPool {
   /**
    * Runs a command that came from another service (a job of a queue, an HTTP call) with its local
    * handler, as `send` does: `data` is its fields as they travelled, cast and validated with the
-   * field rules of the class. The receiving side of a transport calls it.
+   * field rules of the class; `received` (its `dataVersion`) reaches the handler. The receiving
+   * side of a transport calls it.
    * @throws {DeveloperError} `leyyo.cqrs.unknown-message` when the class has no handler here.
    * @throws {ValidationError} when the data does not pass the field rules.
    */
-  receive(command: AnyClass, data: unknown): Promise<unknown>;
+  receive(command: AnyClass, data: unknown, received?: CqrsReceived): Promise<unknown>;
   /** Whether the command class has a handler here; `false` before the application starts. */
   has(command: AnyClass): boolean;
   /** Whether the command class is routed to a transport. */
@@ -176,8 +181,8 @@ class CommandPoolImpl implements CommandPool {
     return (await this.bus.dispatch(command)) as R;
   }
 
-  receive(command: AnyClass, data: unknown): Promise<unknown> {
-    return this.bus.receive(command, data);
+  receive(command: AnyClass, data: unknown, received: CqrsReceived = {}): Promise<unknown> {
+    return this.bus.receive(command, data, received);
   }
 
   has(command: AnyClass): boolean {

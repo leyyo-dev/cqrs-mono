@@ -10,10 +10,11 @@ import {
   Query,
   QueryDto,
   type CommandExecutor,
+  type CqrsReceived,
 } from '@leyyo/cqrs';
 import { queues, workers } from '@leyyo/queue';
 import { QueueMemory } from '@leyyo/queue/testing';
-import { cqrsQueue, cqrsQueueWorker } from '@leyyo/cqrs-queue';
+import { cqrsQueue, cqrsQueueWorker, type CqrsQueueCall } from '@leyyo/cqrs-queue';
 
 /** A connected memory queue. */
 async function open(name?: string): Promise<QueueMemory> {
@@ -23,7 +24,11 @@ async function open(name?: string): Promise<QueueMemory> {
 }
 
 /** What the handlers of the receiving side saw. */
-const seen: { command: unknown; correlationId: string | undefined }[] = [];
+const seen: {
+  command: unknown;
+  correlationId: string | undefined;
+  dataVersion?: number | undefined;
+}[] = [];
 
 // The sending service: its copy of the contract, routed to the queue.
 const Sent = (() => {
@@ -47,11 +52,15 @@ const Handled = (() => {
 
 @CommandHandler(Handled)
 class CreateOrderHandler implements CommandExecutor<InstanceType<typeof Handled>> {
-  execute(command: InstanceType<typeof Handled>): string {
+  execute(command: InstanceType<typeof Handled>, received?: CqrsReceived): string {
     if (command.lines > 9) {
       throw new DeveloperError('test.cqrs.too-many-lines');
     }
-    seen.push({ command, correlationId: asl.correlationId });
+    seen.push({
+      command,
+      correlationId: asl.correlationId,
+      ...(received?.dataVersion === undefined ? {} : { dataVersion: received.dataVersion }),
+    });
     return `o-${command.customerId}`;
   }
 }
@@ -146,5 +155,55 @@ describe('[1.1] commands through a queue', () => {
     expect(() => {
       queries.route(CountOrders, cqrsQueue('orders.count-orders'));
     }).toThrow(DeveloperError);
+  });
+
+  it('[1.1.6] the data version of the job reaches the handler', async () => {
+    const queue = await open();
+    commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', job: { dataVersion: 3 } }));
+    const worker = cqrsQueueWorker(Handled, 'orders.create-order');
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+    await lifecycle.start();
+    await workers.mount({ workers: [worker] });
+    await commands.send(Object.assign(new Sent(), { customerId: 'c3', lines: 1 }));
+    await testTool.settle(30);
+    expect(seen.map((s) => s.dataVersion)).toEqual([3]);
+    expect(queue.native.size).toBe(1);
+    await lifecycle.stop();
+  });
+
+  it('[1.1.7] authorize decides before the handler; a refused job runs nothing', async () => {
+    const queue = await open();
+    const asked: CqrsQueueCall[] = [];
+    const worker = cqrsQueueWorker(Handled, 'orders.create-order', {
+      authorize: (call) => {
+        asked.push(call);
+        return call.headers['Caller'] === 'sales-service';
+      },
+    });
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+    await lifecycle.start();
+    await workers.mount({ workers: [worker] });
+    const refused = await queue.add('orders.create-order', {
+      data: { customerId: 'c4', lines: 1 },
+      dataVersion: 2,
+      retries: 0,
+    });
+    await testTool.settle(30);
+    expect(seen).toHaveLength(0);
+    expect(await queue.getJob('orders.create-order', refused)).toMatchObject({ state: 'failed' });
+    expect(asked[0]).toMatchObject({
+      name: 'CreateOrder',
+      queue: 'orders.create-order',
+      jobId: refused,
+      dataVersion: 2,
+      data: { customerId: 'c4', lines: 1 },
+    });
+    await queue.add('orders.create-order', {
+      data: { customerId: 'c5', lines: 1 },
+      headers: { Caller: 'sales-service' },
+    });
+    await testTool.settle(30);
+    expect(seen).toHaveLength(1);
+    await lifecycle.stop();
   });
 });
