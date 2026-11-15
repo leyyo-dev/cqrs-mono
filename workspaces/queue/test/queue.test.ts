@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { asl, DeveloperError, Field, logger, ValidationError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -76,11 +77,11 @@ afterEach(async () => {
 });
 
 describe('[1.1] commands through a queue', () => {
-  it('[1.1.1] a routed command becomes a job; the worker of the other side runs its handler', async () => {
+  test('[1.1.1] a routed command becomes a job; the worker of the other side runs its handler', async () => {
     const queue = await open();
     commands.route(Sent, cqrsQueue('orders.create-order'));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order', { concurrency: 2 });
-    expect(worker.name).toBe('CreateOrderQueueWorker');
+    assert.equal(worker.name, 'CreateOrderQueueWorker');
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
     await lifecycle.start();
     await workers.mount({ workers: [worker] });
@@ -89,29 +90,30 @@ describe('[1.1] commands through a queue', () => {
       () => commands.send(Object.assign(new Sent(), { customerId: 'c1', lines: 2 })),
       { correlationId: 'c-7' },
     );
-    expect(typeof id).toBe('string');
+    assert.equal(typeof id, 'string');
     await testTool.settle(30);
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.command).toBeInstanceOf(Handled);
-    expect(seen[0]?.command).toMatchObject({ customerId: 'c1', lines: 2 });
-    expect(seen[0]?.correlationId).toBe('c-7');
-    expect(queue.native.get(id)).toMatchObject({
+    assert.equal(seen.length, 1);
+    assert.ok(seen[0]?.command instanceof Handled);
+    testMatch.like(seen[0].command, { customerId: 'c1', lines: 2 });
+    assert.equal(seen[0].correlationId, 'c-7');
+    testMatch.like(queue.native.get(id), {
       queue: 'orders.create-order',
       state: 'completed',
     });
     await lifecycle.stop();
   });
 
-  it('[1.1.2] the sender validates first: a command that breaks its rules adds no job', async () => {
+  test('[1.1.2] the sender validates first: a command that breaks its rules adds no job', async () => {
     const queue = await open();
     commands.route(Sent, cqrsQueue('orders.create-order'));
-    await expect(
+    await assert.rejects(
       commands.send(Object.assign(new Sent(), { customerId: 'c1', lines: 'many' })),
-    ).rejects.toBeInstanceOf(ValidationError);
-    expect(queue.native.size).toBe(0);
+      ValidationError,
+    );
+    assert.equal(queue.native.size, 0);
   });
 
-  it('[1.1.3] a job whose data breaks the rules fails at once; a failing handler is tried again', async () => {
+  test('[1.1.3] a job whose data breaks the rules fails at once; a failing handler is tried again', async () => {
     const queue = await open();
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
@@ -125,19 +127,19 @@ describe('[1.1] commands through a queue', () => {
       data: { customerId: 'c1', lines: 10 },
     });
     await testTool.settle(30);
-    expect(await queue.getJob('orders.create-order', invalid)).toMatchObject({
+    testMatch.like(await queue.getJob('orders.create-order', invalid), {
       state: 'failed',
       attempts: 1,
     });
-    expect(await queue.getJob('orders.create-order', failing)).toMatchObject({
+    testMatch.like(await queue.getJob('orders.create-order', failing), {
       state: 'failed',
       attempts: 2,
     });
-    expect(seen).toHaveLength(0);
+    assert.equal(seen.length, 0);
     await lifecycle.stop();
   });
 
-  it('[1.1.4] the queue may name its connection and the options of its jobs', async () => {
+  test('[1.1.4] the queue may name its connection and the options of its jobs', async () => {
     await open();
     const other = await open('orders');
     commands.route(
@@ -145,19 +147,19 @@ describe('[1.1] commands through a queue', () => {
       cqrsQueue({ queue: 'orders.create-order', connection: 'orders', job: { priority: 5 } }),
     );
     const id = await commands.send(Object.assign(new Sent(), { customerId: 'c2', lines: 1 }));
-    expect(other.native.get(id)).toMatchObject({ queue: 'orders.create-order' });
-    expect(other.native.get(id)?.wire).toMatchObject({ priority: 5 });
+    testMatch.like(other.native.get(id), { queue: 'orders.create-order' });
+    testMatch.like(other.native.get(id)?.wire, { priority: 5 });
   });
 
-  it('[1.1.5] a query cannot go through a queue', () => {
+  test('[1.1.5] a query cannot go through a queue', () => {
     @Query()
     class CountOrders extends QueryDto<number> {}
-    expect(() => {
+    assert.throws(() => {
       queries.route(CountOrders, cqrsQueue('orders.count-orders'));
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
   });
 
-  it('[1.1.6] the data version of the job reaches the handler', async () => {
+  test('[1.1.6] the data version of the job reaches the handler', async () => {
     const queue = await open();
     commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', job: { dataVersion: 3 } }));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
@@ -166,12 +168,15 @@ describe('[1.1] commands through a queue', () => {
     await workers.mount({ workers: [worker] });
     await commands.send(Object.assign(new Sent(), { customerId: 'c3', lines: 1 }));
     await testTool.settle(30);
-    expect(seen.map((s) => s.dataVersion)).toEqual([3]);
-    expect(queue.native.size).toBe(1);
+    testMatch.same(
+      seen.map((s) => s.dataVersion),
+      [3],
+    );
+    assert.equal(queue.native.size, 1);
     await lifecycle.stop();
   });
 
-  it('[1.1.7] authorize decides before the handler; a refused job runs nothing', async () => {
+  test('[1.1.7] authorize decides before the handler; a refused job runs nothing', async () => {
     const queue = await open();
     const asked: CqrsQueueCall[] = [];
     const worker = cqrsQueueWorker(Handled, 'orders.create-order', {
@@ -189,9 +194,9 @@ describe('[1.1] commands through a queue', () => {
       retries: 0,
     });
     await testTool.settle(30);
-    expect(seen).toHaveLength(0);
-    expect(await queue.getJob('orders.create-order', refused)).toMatchObject({ state: 'failed' });
-    expect(asked[0]).toMatchObject({
+    assert.equal(seen.length, 0);
+    testMatch.like(await queue.getJob('orders.create-order', refused), { state: 'failed' });
+    testMatch.like(asked[0], {
       name: 'CreateOrder',
       queue: 'orders.create-order',
       jobId: refused,
@@ -203,7 +208,7 @@ describe('[1.1] commands through a queue', () => {
       headers: { Caller: 'sales-service' },
     });
     await testTool.settle(30);
-    expect(seen).toHaveLength(1);
+    assert.equal(seen.length, 1);
     await lifecycle.stop();
   });
 });

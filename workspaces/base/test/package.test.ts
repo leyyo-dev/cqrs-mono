@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 
 describe('[3.1] package', () => {
-  it('[3.1.1] loads', async () => {
-    await expect(import('@leyyo/cqrs')).resolves.toBeDefined();
+  test('[3.1.1] loads', async () => {
+    assert.notEqual(await import('@leyyo/cqrs'), undefined);
   });
 });

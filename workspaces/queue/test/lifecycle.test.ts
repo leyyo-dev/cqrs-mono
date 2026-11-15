@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Field, Injectable, logger, OnShutdown } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
 import { QueueHost, queues, workers } from '@leyyo/queue';
 import { QueueMemory } from '@leyyo/queue/testing';
@@ -45,7 +46,7 @@ afterEach(async () => {
 });
 
 describe('[3.1] the handlers and the workers of QueueHost', () => {
-  it('[3.1.1] a job waiting before the start runs its handler; the handlers outlive the workers', async () => {
+  test('[3.1.1] a job waiting before the start runs its handler; the handlers outlive the workers', async () => {
     const queue = QueueMemory.create().configure({ retries: 0, retryDelayMs: 1 }).attach();
     await queue.connect();
     const waiting = await queue.add('orders.ship-order', { data: { orderId: 'o-1' } });
@@ -57,14 +58,14 @@ describe('[3.1] the handlers and the workers of QueueHost', () => {
     ]);
     await lifecycle.start();
     await testTool.settle(30);
-    expect(worker.name).toBe('ShipOrderQueueWorker');
-    expect(await queue.getJob('orders.ship-order', waiting)).toMatchObject({
+    assert.equal(worker.name, 'ShipOrderQueueWorker');
+    testMatch.like(await queue.getJob('orders.ship-order', waiting), {
       state: 'completed',
     });
-    expect(seen).toEqual(['o-1']);
+    testMatch.same(seen, ['o-1']);
     // Past the drain the workers run until shutdown: the handlers are there for them.
     await lifecycle.stop();
-    expect(hadHandler).toBe(true);
-    expect(commands.has(ShipOrder)).toBe(false);
+    assert.equal(hadHandler, true);
+    assert.equal(commands.has(ShipOrder), false);
   });
 });

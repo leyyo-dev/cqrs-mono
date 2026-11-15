@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { Lifecycle } from '@leyyo/core';
 import {
   asl,
@@ -11,7 +12,7 @@ import {
   UnprocessableContentError,
   type HandlerContext,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -112,7 +113,7 @@ const correlations: (string | undefined)[] = [];
 let isAllowed = true;
 const authorized: CqrsHttpCall[] = [];
 function authorize(call: CqrsHttpCall, ctx: HandlerContext): boolean {
-  expect(ctx).toBeDefined();
+  assert.notEqual(ctx, undefined);
   authorized.push(call);
   return isAllowed;
 }
@@ -206,63 +207,67 @@ afterAll(async () => {
 });
 
 describe('[1.1] commands and queries over HTTP', () => {
-  it('[1.1.1] a routed command runs the handler of the other side and answers its result', async () => {
+  test('[1.1.1] a routed command runs the handler of the other side and answers its result', async () => {
     const id = await asl.run(
       'test',
       () => commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
       { correlationId: 'c-42' },
     );
-    expect(id).toBe('o-c1');
-    expect(correlations.at(-1)).toBe('c-42');
+    assert.equal(id, 'o-c1');
+    assert.equal(correlations.at(-1), 'c-42');
   });
 
-  it('[1.1.2] a routed query answers what the handler of the other side returns', async () => {
-    expect(await queries.ask(Object.assign(new SentGet(), { orderId: 'o7' }))).toEqual({
+  test('[1.1.2] a routed query answers what the handler of the other side returns', async () => {
+    testMatch.same(await queries.ask(Object.assign(new SentGet(), { orderId: 'o7' })), {
       id: 'o7',
       lines: 2,
     });
   });
 
-  it('[1.1.3] an error of the other side comes back as its class', async () => {
-    await expect(
+  test('[1.1.3] an error of the other side comes back as its class', async () => {
+    await assert.rejects(
       commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 10 })),
-    ).rejects.toBeInstanceOf(ConflictError);
+      ConflictError,
+    );
   });
 
-  it('[1.1.4] data the receiver refuses comes back as 422, UnprocessableContentError', async () => {
+  test('[1.1.4] data the receiver refuses comes back as 422, UnprocessableContentError', async () => {
     const reply = await memory.inject({
       method: 'POST',
       path: '/orders-api/leyyo/cqrs/commands/CreateOrder',
       body: { customerId: 'c1', lines: 'many' },
     });
-    expect(reply.status).toBe(422);
-    await expect(
+    assert.equal(reply.status, 422);
+    await assert.rejects(
       commands.send(Object.assign(new SentOldCreate(), { customerId: 'c1', lines: 'many' })),
-    ).rejects.toBeInstanceOf(UnprocessableContentError);
+      UnprocessableContentError,
+    );
   });
 
-  it('[1.1.5] a command the other side does not serve is a CqrsMessageNotFoundError', async () => {
-    await expect(
+  test('[1.1.5] a command the other side does not serve is a CqrsMessageNotFoundError', async () => {
+    await assert.rejects(
       commands.send(Object.assign(new SentCancel(), { orderId: 'o1' })),
-    ).rejects.toBeInstanceOf(CqrsMessageNotFoundError);
+      CqrsMessageNotFoundError,
+    );
     const reply = await memory.inject({
       method: 'POST',
       path: '/orders-api/leyyo/cqrs/queries/CreateOrder',
       body: {},
     });
-    expect(reply.status).toBe(404);
+    assert.equal(reply.status, 404);
   });
 });
 
 describe('[1.2] protection of the receiving side', () => {
-  it('[1.2.1] serve without authorize fails with leyyo.cqrs.http.no-authorize', () => {
+  test('[1.2.1] serve without authorize fails with leyyo.cqrs.http.no-authorize', () => {
     const serve = cqrsHttpReceiver.serve.bind(cqrsHttpReceiver) as (served: object) => unknown;
-    expect(testTool.codeOf(() => serve({ commands: [HandledCreate] }))).toBe(
+    assert.equal(
+      testTool.codeOf(() => serve({ commands: [HandledCreate] })),
       'leyyo.cqrs.http.no-authorize',
     );
   });
 
-  it('[1.2.2] authorize sees every call; false answers 403 and runs no handler', async () => {
+  test('[1.2.2] authorize sees every call; false answers 403 and runs no handler', async () => {
     const before = correlations.length;
     isAllowed = false;
     try {
@@ -271,38 +276,39 @@ describe('[1.2] protection of the receiving side', () => {
         path: '/orders-api/leyyo/cqrs/commands/CreateOrder',
         body: { customerId: 'c1', lines: 2 },
       });
-      expect(reply.status).toBe(403);
-      await expect(
+      assert.equal(reply.status, 403);
+      await assert.rejects(
         commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
-      ).rejects.toBeInstanceOf(ForbiddenError);
+        ForbiddenError,
+      );
     } finally {
       isAllowed = true;
     }
-    expect(correlations.length).toBe(before);
-    expect(authorized.at(-1)).toMatchObject({ kind: 'command', name: 'CreateOrder' });
+    assert.equal(correlations.length, before);
+    testMatch.like(authorized.at(-1), { kind: 'command', name: 'CreateOrder' });
   });
 
-  it('[1.2.3] a permission of a class is asked with no fallback: 403 without a hook', async () => {
+  test('[1.2.3] a permission of a class is asked with no fallback: 403 without a hook', async () => {
     const inject = (): Promise<HttpReply> =>
       memory.inject({
         method: 'POST',
         path: '/orders-api/leyyo/cqrs/commands/ArchiveOrder',
         body: { orderId: 'o1' },
       });
-    expect((await inject()).status).toBe(403);
-    expect(authorized.at(-1)).toMatchObject({ name: 'ArchiveOrder', permission: 'orders.archive' });
+    assert.equal((await inject()).status, 403);
+    testMatch.like(authorized.at(-1), { name: 'ArchiveOrder', permission: 'orders.archive' });
     let granted = false;
     permissionCheck.use((action) => (action === 'orders.archive' ? granted : undefined));
     try {
-      expect((await inject()).status).toBe(403);
+      assert.equal((await inject()).status, 403);
       granted = true;
-      expect((await inject()).status).toBe(200);
+      assert.equal((await inject()).status, 200);
     } finally {
       permissionCheck.$testReset();
     }
   });
 
-  it('[1.2.4] the maintenance of the hub turns the routes off; other routes stay', async () => {
+  test('[1.2.4] the maintenance of the hub turns the routes off; other routes stay', async () => {
     const inject = (): Promise<HttpReply> =>
       memory.inject({
         method: 'POST',
@@ -311,45 +317,53 @@ describe('[1.2] protection of the receiving side', () => {
       });
     try {
       httpMaintenance.$testApply('on', { controller: 'OtherController' });
-      expect((await inject()).status).toBe(200);
+      assert.equal((await inject()).status, 200);
       httpMaintenance.$testApply('on', {
         controller: 'CqrsController',
         until: new Date(Date.now() + 60_000).toISOString(),
       });
       const reply = await inject();
-      expect(reply.status).toBe(503);
-      expect(reply.headers['Retry-After']).toBeDefined();
+      assert.equal(reply.status, 503);
+      assert.notEqual(reply.headers['Retry-After'], undefined);
       httpMaintenance.$testReset();
       httpMaintenance.$testApply('on', {});
-      expect((await inject()).status).toBe(503);
+      assert.equal((await inject()).status, 503);
     } finally {
       httpMaintenance.$testReset();
     }
-    expect((await inject()).status).toBe(200);
+    assert.equal((await inject()).status, 200);
   });
 
-  it('[1.2.5] a class without @Command() or @Query() is refused when served', () => {
-    expect(
+  test('[1.2.5] a class without @Command() or @Query() is refused when served', () => {
+    assert.equal(
       testTool.codeOf(() => cqrsHttpReceiver.serve({ commands: [HandledGet] }, { authorize })),
-    ).toBe('leyyo.cqrs.http.not-a-message');
-    expect(
+      'leyyo.cqrs.http.not-a-message',
+    );
+    assert.equal(
       testTool.codeOf(() => cqrsHttpReceiver.serve({ queries: [HandledCreate] }, { authorize })),
-    ).toBe('leyyo.cqrs.http.not-a-message');
+      'leyyo.cqrs.http.not-a-message',
+    );
   });
 
-  it('[1.2.6] the start fails when a served class has no local handler', () => {
-    expect(lifecycleExtensions.list().map((e) => e.name)).toContain('leyyo.cqrs.http.served');
-    expect(() => {
+  test('[1.2.6] the start fails when a served class has no local handler', () => {
+    assert.ok(
+      lifecycleExtensions
+        .list()
+        .map((e) => e.name)
+        .includes('leyyo.cqrs.http.served'),
+    );
+    assert.doesNotThrow(() => {
       cqrsHttpReceiver.checkHandlers();
-    }).not.toThrow();
+    });
     // SentCancel is routed to another service, so it has no handler here.
     cqrsHttpReceiver.serve({ commands: [SentCancel] }, { authorize });
     try {
-      expect(
+      assert.equal(
         testTool.codeOf(() => {
           cqrsHttpReceiver.checkHandlers();
         }),
-      ).toBe('leyyo.cqrs.http.no-handler');
+        'leyyo.cqrs.http.no-handler',
+      );
     } finally {
       cqrsHttpReceiver.$testReset();
       cqrsHttpReceiver.serve(

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
+import { afterEach, describe, expectTypeOf, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   asl,
   BaseError,
@@ -13,7 +14,7 @@ import {
   type AnyClass,
   type TraceSpan,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -34,7 +35,7 @@ afterEach(() => {
 });
 
 describe('[1.1] commands', () => {
-  it('[1.1.1] a command is validated, runs its handler from the container and returns its result', async () => {
+  test('[1.1.1] a command is validated, runs its handler from the container and returns its result', async () => {
     @Injectable()
     class OrderStore {
       readonly ids: string[] = [];
@@ -56,15 +57,15 @@ describe('[1.1] commands', () => {
     await lifecycle.start();
     const result = commands.send(Object.assign(new CreateOrder(), { customerId: 'c1' }));
     expectTypeOf(result).toEqualTypeOf<Promise<string>>();
-    expect(await result).toBe('o-c1');
-    expect(commands.has(CreateOrder)).toBe(true);
-    expect(stereotypes.of(CreateOrderHandler)?.kind).toBe('command-handler');
-    expect(stereotypes.of(CreateOrder)).toMatchObject({ kind: 'dto', sub: 'command' });
+    assert.equal(await result, 'o-c1');
+    assert.equal(commands.has(CreateOrder), true);
+    assert.equal(stereotypes.of(CreateOrderHandler)?.kind, 'command-handler');
+    testMatch.like(stereotypes.of(CreateOrder), { kind: 'dto', sub: 'command' });
     await lifecycle.stop();
-    expect(commands.has(CreateOrder)).toBe(false);
+    assert.equal(commands.has(CreateOrder), false);
   });
 
-  it('[1.1.2] a command that breaks its field rules never reaches the handler', async () => {
+  test('[1.1.2] a command that breaks its field rules never reaches the handler', async () => {
     const seen: string[] = [];
     @Command()
     class RenameOrder extends CommandDto {
@@ -79,12 +80,12 @@ describe('[1.1] commands', () => {
     const lifecycle = testTool.lifecycle([RenameOrderHandler]);
     await lifecycle.start();
     const bad = Object.assign(new RenameOrder(), { name: { first: 'x' } });
-    await expect(commands.send(bad)).rejects.toBeInstanceOf(ValidationError);
-    expect(seen).toEqual([]);
+    await assert.rejects(commands.send(bad), ValidationError);
+    testMatch.same(seen, []);
     await lifecycle.stop();
   });
 
-  it('[1.1.3] a handler that asks for it runs inside the configured transaction', async () => {
+  test('[1.1.3] a handler that asks for it runs inside the configured transaction', async () => {
     const steps: string[] = [];
     commands.configure({
       transaction: async (work) => {
@@ -123,15 +124,16 @@ describe('[1.1] commands', () => {
     const lifecycle = testTool.lifecycle([PayOrderHandler, NoteOrderHandler]);
     await lifecycle.start();
     await commands.send(Object.assign(new PayOrder(), { isFailing: false }));
-    await expect(
+    await assert.rejects(
       commands.send(Object.assign(new PayOrder(), { isFailing: true })),
-    ).rejects.toBeInstanceOf(DeveloperError);
+      DeveloperError,
+    );
     await commands.send(new NoteOrder());
-    expect(steps).toEqual(['begin', 'pay', 'commit', 'begin', 'pay', 'rollback', 'note']);
+    testMatch.same(steps, ['begin', 'pay', 'commit', 'begin', 'pay', 'rollback', 'note']);
     await lifecycle.stop();
   });
 
-  it('[1.1.4] a command runs in the context of the caller; a native error comes back as a BaseError', async () => {
+  test('[1.1.4] a command runs in the context of the caller; a native error comes back as a BaseError', async () => {
     const kinds: string[] = [];
     @Command()
     class TouchOrder extends CommandDto {}
@@ -144,16 +146,17 @@ describe('[1.1] commands', () => {
     }
     const lifecycle = testTool.lifecycle([TouchOrderHandler]);
     await lifecycle.start();
-    await expect(runInScope('test', () => commands.send(new TouchOrder()))).rejects.toBeInstanceOf(
+    await assert.rejects(
+      runInScope('test', () => commands.send(new TouchOrder())),
       BaseError,
     );
-    expect(kinds).toEqual(['test']);
+    testMatch.same(kinds, ['test']);
     await lifecycle.stop();
   });
 });
 
 describe('[1.2] queries', () => {
-  it('[1.2.1] a query is validated and answered by its handler', async () => {
+  test('[1.2.1] a query is validated and answered by its handler', async () => {
     interface Order {
       readonly id: string;
     }
@@ -171,14 +174,14 @@ describe('[1.2] queries', () => {
     await lifecycle.start();
     const answer = queries.ask(Object.assign(new GetOrder(), { orderId: 'o1' }));
     expectTypeOf(answer).toEqualTypeOf<Promise<Order | undefined>>();
-    expect(await answer).toEqual({ id: 'o1' });
-    expect(await queries.ask(Object.assign(new GetOrder(), { orderId: 'o2' }))).toBeUndefined();
-    await expect(queries.ask(new GetOrder())).rejects.toBeInstanceOf(ValidationError);
-    expect(stereotypes.of(GetOrderHandler)?.kind).toBe('query-handler');
+    testMatch.same(await answer, { id: 'o1' });
+    assert.equal(await queries.ask(Object.assign(new GetOrder(), { orderId: 'o2' })), undefined);
+    await assert.rejects(queries.ask(new GetOrder()), ValidationError);
+    assert.equal(stereotypes.of(GetOrderHandler)?.kind, 'query-handler');
     await lifecycle.stop();
   });
 
-  it('[1.2.2] a command is not a query: asking it is a developer error', async () => {
+  test('[1.2.2] a command is not a query: asking it is a developer error', async () => {
     @Command()
     class CloseOrder extends CommandDto {}
     @CommandHandler(CloseOrder)
@@ -192,13 +195,13 @@ describe('[1.2] queries', () => {
     const error = (await testTool.rejectionOf(
       queries.ask(new CloseOrder() as QueryDto<void>),
     )) as DeveloperError;
-    expect(error.code).toBe('leyyo.cqrs.unknown-message');
+    assert.equal(error.code, 'leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });
 });
 
 describe('[1.3] checks at start', () => {
-  it('[1.3.1] two handlers of one command fail the start', async () => {
+  test('[1.3.1] two handlers of one command fail the start', async () => {
     @Command()
     class ShipOrder extends CommandDto {}
     @CommandHandler(ShipOrder)
@@ -216,25 +219,25 @@ describe('[1.3] checks at start', () => {
     const error = (await testTool.rejectionOf(
       testTool.lifecycle([ShipOrderHandler, ShipOrderAgainHandler]).start(),
     )) as DeveloperError;
-    expect(error.code).toBe('leyyo.cqrs.duplicate-handler');
-    expect(commands.has(ShipOrder)).toBe(false);
+    assert.equal(error.code, 'leyyo.cqrs.duplicate-handler');
+    assert.equal(commands.has(ShipOrder), false);
   });
 
-  it('[1.3.2] a command or a query without a handler fails the start', async () => {
+  test('[1.3.2] a command or a query without a handler fails the start', async () => {
     @Command()
     class ArchiveOrder extends CommandDto {}
     const error = (await testTool.rejectionOf(testTool.lifecycle([]).start())) as DeveloperError;
-    expect(error.code).toBe('leyyo.cqrs.no-handler');
-    expect(error.params['messages']).toEqual([ArchiveOrder.name]);
+    assert.equal(error.code, 'leyyo.cqrs.no-handler');
+    testMatch.same(error.params['messages'], [ArchiveOrder.name]);
     commands.$testReset();
     @Query()
     class CountOrders extends QueryDto<number> {}
     const second = (await testTool.rejectionOf(testTool.lifecycle([]).start())) as DeveloperError;
-    expect(second.code).toBe('leyyo.cqrs.no-handler');
-    expect(second.params['messages']).toEqual([CountOrders.name]);
+    assert.equal(second.code, 'leyyo.cqrs.no-handler');
+    testMatch.same(second.params['messages'], [CountOrders.name]);
   });
 
-  it('[1.3.3] a handler of a class that is not a command fails the start', async () => {
+  test('[1.3.3] a handler of a class that is not a command fails the start', async () => {
     class PlainOrder extends CommandDto {}
     @CommandHandler(PlainOrder)
     class PlainOrderHandler implements CommandExecutor<PlainOrder> {
@@ -245,10 +248,10 @@ describe('[1.3] checks at start', () => {
     const error = (await testTool.rejectionOf(
       testTool.lifecycle([PlainOrderHandler]).start(),
     )) as DeveloperError;
-    expect(error.code).toBe('leyyo.cqrs.not-a-message');
+    assert.equal(error.code, 'leyyo.cqrs.not-a-message');
   });
 
-  it('[1.3.4] a transactional handler without a configured transaction fails the start', async () => {
+  test('[1.3.4] a transactional handler without a configured transaction fails the start', async () => {
     @Command()
     class RefundOrder extends CommandDto {}
     @CommandHandler(RefundOrder, { transaction: true })
@@ -260,14 +263,14 @@ describe('[1.3] checks at start', () => {
     const error = (await testTool.rejectionOf(
       testTool.lifecycle([RefundOrderHandler]).start(),
     )) as DeveloperError;
-    expect(error.code).toBe('leyyo.cqrs.no-transaction');
+    assert.equal(error.code, 'leyyo.cqrs.no-transaction');
   });
 
-  it('[1.3.5] sending before the start, or a plain object, is a developer error', async () => {
+  test('[1.3.5] sending before the start, or a plain object, is a developer error', async () => {
     @Command()
     class HoldOrder extends CommandDto {}
     const early = (await testTool.rejectionOf(commands.send(new HoldOrder()))) as DeveloperError;
-    expect(early.code).toBe('leyyo.cqrs.unknown-message');
+    assert.equal(early.code, 'leyyo.cqrs.unknown-message');
     @CommandHandler(HoldOrder)
     class HoldOrderHandler implements CommandExecutor<HoldOrder> {
       execute(): void {
@@ -277,11 +280,11 @@ describe('[1.3] checks at start', () => {
     const lifecycle = testTool.lifecycle([HoldOrderHandler]);
     await lifecycle.start();
     const plain = (await testTool.rejectionOf(commands.send({}))) as DeveloperError;
-    expect(plain.code).toBe('leyyo.cqrs.unknown-message');
+    assert.equal(plain.code, 'leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });
 
-  it('[1.3.6] a handler without execute fails the start', async () => {
+  test('[1.3.6] a handler without execute fails the start', async () => {
     @Command()
     class LockOrder extends CommandDto {}
     // Only the type check is bypassed here, to reach the check at start.
@@ -294,12 +297,12 @@ describe('[1.3] checks at start', () => {
     const error = (await testTool.rejectionOf(
       testTool.lifecycle([LockOrderHandler]).start(),
     )) as DeveloperError;
-    expect(error.code).toBe('leyyo.cqrs.no-execute');
+    assert.equal(error.code, 'leyyo.cqrs.no-execute');
   });
 });
 
 describe('[1.4] traces', () => {
-  it('[1.4.1] every call in a context runs in a span of its own, ended with its error', async () => {
+  test('[1.4.1] every call in a context runs in a span of its own, ended with its error', async () => {
     const spans: string[] = [];
     tracing.use({
       start: (name): TraceSpan => ({
@@ -326,7 +329,7 @@ describe('[1.4] traces', () => {
       await commands.send(Object.assign(new MergeOrders(), { into: 'o1' }));
       await commands.send(new MergeOrders()).catch(() => undefined);
     });
-    expect(spans).toEqual(['command MergeOrders:ok', 'command MergeOrders:ValidationError']);
+    testMatch.same(spans, ['command MergeOrders:ok', 'command MergeOrders:ValidationError']);
     await lifecycle.stop();
   });
 });

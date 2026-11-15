@@ -39,6 +39,10 @@ line, the metrics and the span of the base apply on both sides. A new transport 
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
+- `describe`/`test` are imported from `vitest` (never `it`); assertions use `node:assert`
+  (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing`
+  where it has no form (`same`, `like`, `error`, `anyOf`, `text`, `someOf`). Never Vitest's
+  `expect`; ESLint asks for `test` and for an assertion in every test.
 - Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
 - Shared helpers come from `testTool` of `@leyyo/core/testing`: a lifecycle of its own
   (`lifecycle`), the errors a call throws or rejects with, `settle` and `envOf` for the server keys.

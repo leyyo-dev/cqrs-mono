@@ -1,6 +1,6 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, test, vi } from 'vitest';
 import { Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
 import { queues, workers } from '@leyyo/queue';
 import { QueuePgboss } from '@leyyo/queue-pgboss';
@@ -65,7 +65,7 @@ afterAll(async () => {
 
 // Against `my-postgres` when QUEUE_PGBOSS_HOST (or SQL_POSTGRES_HOST) is set; skipped otherwise.
 describe.skipIf(server === undefined)('[2.1] pg-boss', () => {
-  it('[2.1.1] a routed command reaches the handler of the other side through pg-boss', async () => {
+  test('[2.1.1] a routed command reaches the handler of the other side through pg-boss', async () => {
     const queue = QueuePgboss.create()
       .configure({
         ...(server ?? { host: '', database: '', user: '' }),
@@ -81,7 +81,12 @@ describe.skipIf(server === undefined)('[2.1] pg-boss', () => {
     try {
       await workers.mount({ workers: [worker] });
       await commands.send(Object.assign(new Sent(), { orderId: 'o-9' }));
-      await expect.poll(() => shipped, { timeout: 10_000, interval: 100 }).toEqual(['o-9']);
+      await vi.waitFor(
+        () => {
+          testMatch.same(shipped, ['o-9']);
+        },
+        { timeout: 10_000, interval: 100 },
+      );
     } finally {
       await workers.stop();
       await lifecycle.stop();
