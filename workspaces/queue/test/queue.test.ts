@@ -211,4 +211,22 @@ describe('[1.1] commands through a queue', () => {
     assert.equal(seen.length, 1);
     await lifecycle.stop();
   });
+
+  test('[1.1.8] a bigint goes as its digits; a circular command is a DeveloperError, never a native TypeError', async () => {
+    const queue = await open();
+    const transport = cqrsQueue('orders.create-order');
+    const call = { name: 'CreateOrder', isQuery: false } as Parameters<typeof transport.send>[1];
+    const id = await transport.send({ customerId: 'c1', total: 12345678901234567890n }, call);
+    const value = queue.native.get(id as string)?.wire.value;
+    testMatch.same(JSON.parse(value ?? 'null'), {
+      customerId: 'c1',
+      total: '12345678901234567890',
+    });
+    const circular: Record<string, unknown> = { customerId: 'c1' };
+    circular['self'] = circular;
+    const error = await testTool.rejectionOf(transport.send(circular, call));
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.message, 'A Object sent to a queue has a circular reference');
+    assert.equal(queue.native.size, 1);
+  });
 });

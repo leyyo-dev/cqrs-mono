@@ -1,4 +1,4 @@
-import { messagingPolicyTool, type MessagingTarget } from '@leyyo/core';
+import { DeveloperError, messagingPolicyTool, serialize, type MessagingTarget } from '@leyyo/core';
 import type { CqrsTransport } from '@leyyo/cqrs';
 import { queues, type AddInput } from '@leyyo/queue';
 
@@ -37,11 +37,35 @@ class CqrsQueueTransport implements CqrsTransport {
     messagingPolicyTool.nameOf(options.queue);
   }
 
-  send(message: object): Promise<unknown> {
+  async send(message: object): Promise<unknown> {
     const { queue, connection, job } = this._options;
-    // The fields as JSON: what a driver stores and the worker of the other service casts again.
-    const data = JSON.parse(JSON.stringify(message)) as unknown;
+    const data = this._dataOf(message);
     return queues.get(connection).add(queue, { ...job, data });
+  }
+
+  /**
+   * The fields as JSON: what a driver stores and the worker of the other service casts again.
+   * Plain data as `serialize` of `@leyyo/core` makes a handler's answer (bigints as their digits,
+   * dates as ISO text, maps and sets as objects and arrays), so a value JSON cannot hold never
+   * ends in a native `TypeError`.
+   * @throws {DeveloperError} `leyyo.cqrs.queue.circular-message` for a command that contains itself.
+   */
+  private _dataOf(message: object): unknown {
+    let plain: unknown;
+    try {
+      plain = serialize(message);
+    } catch {
+      throw new DeveloperError(
+        'leyyo.cqrs.queue.circular-message',
+        `A ${message.constructor.name} sent to a queue has a circular reference`,
+        {
+          command: message.constructor.name,
+          hint: 'A command goes to the queue as JSON; an object that contains itself never ends.',
+          fix: 'Send a tree without back references: an id instead of the parent object.',
+        },
+      );
+    }
+    return JSON.parse(JSON.stringify(plain)) as unknown;
   }
 }
 
