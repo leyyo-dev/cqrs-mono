@@ -1,6 +1,5 @@
-import { lifecycleExtensions, packageGuard } from '@leyyo/core';
+import { lifecycleExtensions } from '@leyyo/core';
 import { commandBus } from './command.ts';
-import { cqrsMetrics } from './metrics.ts';
 import { queryBus } from './query.ts';
 
 /**
@@ -72,19 +71,15 @@ const lifecycleImpl = new CqrsLifecycleImpl();
 /** When the handlers are mounted and forgotten: `cqrsLifecycle.hold()`, `.release()`. */
 export const cqrsLifecycle: CqrsLifecycle = lifecycleImpl;
 
-// Before the bootstrap hooks a received message is told to wait for the handlers, and the metrics
-// are attached when the application has imported `@leyyo/app-infra` (never loaded from here, so an
-// application without it gets no infra endpoints). After the bootstrap hooks the handlers are
+// Before the bootstrap hooks a received message is told to wait for the handlers (the metrics are
+// created through `metricFactory` of `@leyyo/core` at their first use). After the bootstrap hooks the handlers are
 // found and checked, so a command or query with no handler, or two, fails the start; after the
 // drain they are forgotten, or when the last hold ends (a queue's workers stop at shutdown).
 lifecycleExtensions.add({
   name: 'leyyo.cqrs.handlers',
-  bootstrap: async () => {
+  bootstrap: () => {
     lifecycleImpl.start();
-    if (packageGuard.has('@leyyo/app-infra')) {
-      const infra = await import('@leyyo/app-infra');
-      cqrsMetrics.attach(infra.metrics);
-    }
+    return Promise.resolve();
   },
   attach: (container) => {
     try {

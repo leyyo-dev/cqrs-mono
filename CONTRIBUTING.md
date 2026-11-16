@@ -13,7 +13,9 @@ a CI runs needs it.
   A transport builds on the base package of its area, a peer dependency from the registry:
   `@leyyo/queue` (leyyo/queue-mono) for `cqrs-queue`; `@leyyo/http`, `@leyyo/server` and
   `@leyyo/common-http` (leyyo/http-mono, leyyo/server-mono, leyyo/common-mono) for `cqrs-http`.
-  `@leyyo/app-infra` is an optional peer of the base, for the metrics.
+  The base creates its metrics through `metricFactory` of `@leyyo/core` (`inf.8`); it never
+  depends on `@leyyo/app-infra` or imports it, not even in its tests (`testTool.infra()` of
+  `@leyyo/core/testing`). The application imports `@leyyo/app-infra`, which plugs into the core.
 - There is no `cqrs-contracts` and no `cqrs-types`: the packages share no runtime code but
   `@leyyo/cqrs`, linked inside the repository. The command and query classes of a service live in
   that service's own `{name}-contracts` package.

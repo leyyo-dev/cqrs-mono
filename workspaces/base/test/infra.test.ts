@@ -1,8 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { DeveloperError, Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
-import { metrics } from '@leyyo/app-infra';
+import { DeveloperError, Field, testResets, type MetricLabels } from '@leyyo/core';
+import { testTool, type RecordingInfra } from '@leyyo/core/testing';
 import {
   Command,
   CommandDto,
@@ -16,13 +15,28 @@ import {
   type QueryExecutor,
 } from '@leyyo/cqrs';
 
-afterEach(() => {
+afterEach(async () => {
   commands.$testReset();
   queries.$testReset();
+  await testResets.$testRun();
 });
 
-describe('[2.1] with @leyyo/app-infra', () => {
-  test('[2.1.1] the metrics are attached at start and count every call by name and result', async () => {
+/** The sum of what `name` measured under exactly `labels`, and how many measurements it took. */
+function measured(
+  infra: RecordingInfra,
+  name: string,
+  labels: MetricLabels,
+): { sum: number; count: number } {
+  const calls = (infra.metrics.get(name)?.calls ?? []).filter(
+    (c) =>
+      Object.keys(c.labels).length === Object.keys(labels).length &&
+      Object.entries(labels).every(([k, v]) => c.labels[k] === v),
+  );
+  return { sum: calls.reduce((total, c) => total + c.value, 0), count: calls.length };
+}
+
+describe('[2.1] with a metrics package plugged into the core', () => {
+  test('[2.1.1] the metrics count every call by name and result', async () => {
     @Command()
     class SplitOrder extends CommandDto {
       @Field('integer') parts!: number;
@@ -43,23 +57,23 @@ describe('[2.1] with @leyyo/app-infra', () => {
         return 2;
       }
     }
+    const infra = testTool.infra();
     const lifecycle = testTool.lifecycle([SplitOrderHandler, ListPartsHandler]);
     await lifecycle.start();
     await commands.send(Object.assign(new SplitOrder(), { parts: 2 }));
     await commands.send(Object.assign(new SplitOrder(), { parts: 'x' })).catch(() => undefined);
     await commands.send(Object.assign(new SplitOrder(), { parts: 10 })).catch(() => undefined);
     assert.equal(await queries.ask(new ListParts()), 2);
-    const text = await metrics.render();
-    for (const line of [
-      'cqrs_commands_total{name="SplitOrder",result="ok"} 1',
-      'cqrs_commands_total{name="SplitOrder",result="invalid"} 1',
-      'cqrs_commands_total{name="SplitOrder",result="failed"} 1',
-      'cqrs_command_duration_seconds_count{name="SplitOrder"} 3',
-      'cqrs_queries_total{name="ListParts",result="ok"} 1',
-      'cqrs_query_duration_seconds_count{name="ListParts"} 1',
-    ]) {
-      assert.ok(text.includes(line), line);
+    for (const result of ['ok', 'invalid', 'failed']) {
+      assert.equal(
+        measured(infra, 'cqrs_commands_total', { name: 'SplitOrder', result }).sum,
+        1,
+        result,
+      );
     }
+    assert.equal(measured(infra, 'cqrs_command_duration_seconds', { name: 'SplitOrder' }).count, 3);
+    assert.equal(measured(infra, 'cqrs_queries_total', { name: 'ListParts', result: 'ok' }).sum, 1);
+    assert.equal(measured(infra, 'cqrs_query_duration_seconds', { name: 'ListParts' }).count, 1);
     await lifecycle.stop();
   });
 });

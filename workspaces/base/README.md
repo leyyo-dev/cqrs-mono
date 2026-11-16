@@ -80,7 +80,8 @@ const order = await queries.ask(Object.assign(new GetOrder(), { orderId: id }));
   handler is not called), then the handler runs. Every call writes a line (`info` for commands,
   `debug` for queries) with the message name, the handler and the duration; a failure adds only
   the error name, the error itself is logged once by whoever handles it.
-- When the application has imported `@leyyo/app-infra`, the calls are counted:
+- The calls are counted through `metricFactory` of `@leyyo/core`; `@leyyo/app-infra` plugs into
+  it when the application imports it, so they show on `/infra/metrics`:
   `cqrs_commands_total{name, result}`, `cqrs_command_duration_seconds{name}`,
   `cqrs_queries_total{name, result}`, `cqrs_query_duration_seconds{name}`; `result` is `ok`,
   `invalid` (the field rules refused it) or `failed`. Labels hold the class name, never the

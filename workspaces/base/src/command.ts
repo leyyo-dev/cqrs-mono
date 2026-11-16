@@ -82,8 +82,8 @@ export interface CommandPool {
    * to its transport, which resolves with what comes back (the handler's result over HTTP, the
    * id of the job through a queue). The command is
    * validated first with the field rules of its class; every call writes a log line (`info`),
-   * counts in `cqrs_commands_total{name, result}` and `cqrs_command_duration_seconds{name}` (with
-   * `@leyyo/app-infra`) and runs in a trace span of its own (with a tracer). It runs in the
+   * counts in `cqrs_commands_total{name, result}` and `cqrs_command_duration_seconds{name}` (through
+   * `metricFactory` of `@leyyo/core`) and runs in a trace span of its own (with a tracer). It runs in the
    * context of the caller, which keeps its correlation id.
    * @throws {DeveloperError} `leyyo.cqrs.unknown-message` for a command without a handler.
    * @throws {ValidationError} when the command does not pass its field rules.

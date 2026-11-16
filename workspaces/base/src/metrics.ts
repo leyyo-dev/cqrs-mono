@@ -1,28 +1,10 @@
-import { testResets } from '@leyyo/core';
-
-/** A counter of `@leyyo/app-infra`, as far as the package uses it. */
-interface MetricCounter {
-  inc(labels: Readonly<Record<string, string>>): void;
-}
-
-/** A histogram of `@leyyo/app-infra`, as far as the package uses it. */
-interface MetricHistogram {
-  observe(labels: Readonly<Record<string, string>>, value: number): void;
-}
-
-/** The part of `metrics` of `@leyyo/app-infra` the package needs. */
-interface MetricFactory {
-  createCounter(config: {
-    name: string;
-    help: string;
-    labelNames: readonly string[];
-  }): MetricCounter;
-  createHistogram(config: {
-    name: string;
-    help: string;
-    labelNames: readonly string[];
-  }): MetricHistogram;
-}
+import {
+  metricFactory,
+  testResets,
+  type MetricCounter,
+  type MetricHistogram,
+  type MetricSpec,
+} from '@leyyo/core';
 
 /** Whether a message is a command or a query. */
 export type CqrsKind = 'command' | 'query';
@@ -34,15 +16,14 @@ export type CqrsKind = 'command' | 'query';
 export type CqrsResult = 'ok' | 'invalid' | 'failed';
 
 /**
- * The Prometheus metrics of the commands and queries. Nothing is measured until they are
- * attached, which the lifecycle does only when the application has imported `@leyyo/app-infra`.
+ * The Prometheus metrics of the commands and queries, created through `metricFactory` of
+ * `@leyyo/core` at their first use. Nothing is measured until the application plugs a metrics
+ * package into the core.
  */
 export interface CqrsMetrics {
-  /** Creates the metrics once; later calls do nothing. */
-  attach(factory: MetricFactory): void;
   /** Counts a call by its message name and how it ended, and how long it ran. */
   called(kind: CqrsKind, name: string, result: CqrsResult, seconds: number): void;
-  /** Only for tests: forgets the metrics, so another factory can be attached. */
+  /** Only for tests: forgets the metrics, so they are created again at their next use. */
   $testReset(): void;
 }
 
@@ -52,50 +33,58 @@ interface KindMetrics {
   readonly duration: MetricHistogram;
 }
 
-class CqrsMetricsImpl implements CqrsMetrics {
-  private _metrics: Record<CqrsKind, KindMetrics> | undefined;
+/** The counter and the histogram of each kind; labels hold the message name only, never its fields. */
+const SPECS: Record<CqrsKind, { readonly total: MetricSpec; readonly duration: MetricSpec }> = {
+  command: {
+    total: {
+      name: 'cqrs_commands_total',
+      help: 'Commands sent, by how they ended',
+      labelNames: ['name', 'result'],
+    },
+    duration: {
+      name: 'cqrs_command_duration_seconds',
+      help: 'How long a command ran, with its validation',
+      labelNames: ['name'],
+    },
+  },
+  query: {
+    total: {
+      name: 'cqrs_queries_total',
+      help: 'Queries asked, by how they ended',
+      labelNames: ['name', 'result'],
+    },
+    duration: {
+      name: 'cqrs_query_duration_seconds',
+      help: 'How long a query ran, with its validation',
+      labelNames: ['name'],
+    },
+  },
+};
 
-  attach(factory: MetricFactory): void {
-    if (this._metrics !== undefined) {
-      return;
-    }
-    // Labels hold the message name only, never its fields.
-    this._metrics = {
-      command: {
-        total: factory.createCounter({
-          name: 'cqrs_commands_total',
-          help: 'Commands sent, by how they ended',
-          labelNames: ['name', 'result'],
-        }),
-        duration: factory.createHistogram({
-          name: 'cqrs_command_duration_seconds',
-          help: 'How long a command ran, with its validation',
-          labelNames: ['name'],
-        }),
-      },
-      query: {
-        total: factory.createCounter({
-          name: 'cqrs_queries_total',
-          help: 'Queries asked, by how they ended',
-          labelNames: ['name', 'result'],
-        }),
-        duration: factory.createHistogram({
-          name: 'cqrs_query_duration_seconds',
-          help: 'How long a query ran, with its validation',
-          labelNames: ['name'],
-        }),
-      },
-    };
-  }
+class CqrsMetricsImpl implements CqrsMetrics {
+  private readonly _metrics = new Map<CqrsKind, KindMetrics>();
 
   called(kind: CqrsKind, name: string, result: CqrsResult, seconds: number): void {
-    const metrics = this._metrics?.[kind];
-    metrics?.total.inc({ name, result });
-    metrics?.duration.observe({ name }, seconds);
+    const metrics = this._of(kind);
+    metrics.total.inc({ name, result });
+    metrics.duration.observe({ name }, seconds);
   }
 
   $testReset(): void {
-    this._metrics = undefined;
+    this._metrics.clear();
+  }
+
+  /** The metrics of `kind`, created at their first use. */
+  private _of(kind: CqrsKind): KindMetrics {
+    let metrics = this._metrics.get(kind);
+    if (metrics === undefined) {
+      metrics = {
+        total: metricFactory.createCounter(SPECS[kind].total),
+        duration: metricFactory.createHistogram(SPECS[kind].duration),
+      };
+      this._metrics.set(kind, metrics);
+    }
+    return metrics;
   }
 }
 

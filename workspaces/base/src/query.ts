@@ -51,8 +51,8 @@ export interface QueryPool {
    * Asks a query of its one handler and resolves with its answer; a routed query goes to its
    * transport and resolves with the answer that comes back. The query is validated first
    * with the field rules of its class; every call writes a log line (`debug`), counts in
-   * `cqrs_queries_total{name, result}` and `cqrs_query_duration_seconds{name}` (with
-   * `@leyyo/app-infra`) and runs in a trace span of its own (with a tracer). It runs in the
+   * `cqrs_queries_total{name, result}` and `cqrs_query_duration_seconds{name}` (through
+   * `metricFactory` of `@leyyo/core`) and runs in a trace span of its own (with a tracer). It runs in the
    * context of the caller.
    * @throws {DeveloperError} `leyyo.cqrs.unknown-message` for a query without a handler.
    * @throws {ValidationError} when the query does not pass its field rules.
