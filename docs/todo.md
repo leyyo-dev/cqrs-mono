@@ -12,3 +12,8 @@
     ran so far.
   - A sending service routes every command and query class it imports, one call each; decide
     whether `route` takes a list, or the classes of a whole contracts package.
+
+## From the notes (user, 2026-11-17)
+
+- [2][low] `queue/src/cqrs-queue-worker.ts` near 94 calls `commands.receive(...)` without a
+  `signal`, and nothing warns when a worker has no `authorize` (audit 3, L12, L17).
