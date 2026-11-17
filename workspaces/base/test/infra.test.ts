@@ -39,7 +39,7 @@ describe('[2.1] with a metrics package plugged into the core', () => {
   test('[2.1.1] the metrics count every call by name and result', async () => {
     @Command()
     class SplitOrder extends CommandDto {
-      @Field('integer') parts!: number;
+      @Field('leyyo.core.Integer') parts!: number;
     }
     @CommandHandler(SplitOrder)
     class SplitOrderHandler implements CommandExecutor<SplitOrder> {

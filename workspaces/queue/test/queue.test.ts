@@ -36,7 +36,7 @@ const Sent = (() => {
   @Command()
   class CreateOrder extends CommandDto<string> {
     @Field('string') customerId!: string;
-    @Field('integer') lines!: number;
+    @Field('leyyo.core.Integer') lines!: number;
   }
   return CreateOrder;
 })();
@@ -46,7 +46,7 @@ const Handled = (() => {
   @Command()
   class CreateOrder extends CommandDto<string> {
     @Field('string') customerId!: string;
-    @Field('integer') lines!: number;
+    @Field('leyyo.core.Integer') lines!: number;
   }
   return CreateOrder;
 })();

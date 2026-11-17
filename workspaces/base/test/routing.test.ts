@@ -137,7 +137,7 @@ describe('[4.1] routes', () => {
     @Command()
     class PayInvoice extends CommandDto<string> {
       @Field('string') invoiceId!: string;
-      @Field('integer') amount!: number;
+      @Field('leyyo.core.Integer') amount!: number;
     }
     @CommandHandler(PayInvoice)
     class PayInvoiceHandler implements CommandExecutor<PayInvoice> {
