@@ -17,10 +17,3 @@
 
 - [2][low] `queue/src/cqrs-queue-worker.ts` near 94 calls `commands.receive(...)` without a
   `signal`, and nothing warns when a worker has no `authorize` (audit 3, L12, L17).
-
-## Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [3][mid] The saga of leyyo/common-mono [48] points here, but this repository's docs and todo never
-  mention it; add it to `docs/design.md` (or this list) so the link goes both ways.

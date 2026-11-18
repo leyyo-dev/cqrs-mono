@@ -8,6 +8,9 @@ Commands and queries apart from each other (CQRS without event sourcing): a comm
 to do, which may change state and returns at most one value; a query only reads and returns its
 answer. Each class has exactly one handler, which the container creates like a service. Event
 sourcing stays leyyo/common-mono's todo [15].
+Sagas (a business process over several services, one command per step, with compensating
+commands) live in leyyo/saga-mono (`@leyyo/saga`, 2026-11-18): each step is sent with
+`commands.send`, so it may be routed through a transport of this repository.
 
 The base package was `@leyyo/app-cqrs` of leyyo/app-mono (2026-11-13). It moved here on
 2026-11-14 (the user's decision), as `@leyyo/cqrs`, so the transports that carry a command to
