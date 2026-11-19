@@ -14,7 +14,7 @@ import {
   type CqrsTransport,
   type HandlerEntryOptions,
 } from './bus.ts';
-import { FQN } from './fqn.ts';
+import { FQN } from './namespace.ts';
 import './stereotypes.ts';
 
 /** Carries the result type of a command; only in TypeScript, never set. */

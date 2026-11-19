@@ -1,5 +1,5 @@
 import { ErrorDef, NotFoundError } from '@leyyo/core';
-import { FQN } from '../fqn.ts';
+import { FQN } from '../namespace.ts';
 
 /**
  * A call of `/leyyo/cqrs` named a command or query this service does not serve over HTTP (not in
