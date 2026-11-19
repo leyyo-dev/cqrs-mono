@@ -111,7 +111,7 @@ export class CqrsBus {
 
   constructor(spec: BusSpec) {
     this._spec = spec;
-    this._log = logger.named(`leyyo.cqrs.${spec.kind === 'command' ? 'commands' : 'queries'}`);
+    this._log = logger.named('leyyo.cqrs.CqrsBus');
   }
 
   /** Whether the class has a handler; `false` before the application starts. */
