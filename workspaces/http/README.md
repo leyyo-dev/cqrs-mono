@@ -101,5 +101,5 @@ cqrsHttpReceiver.serve(
 ## Tests
 
 The tests run the sending and the handling side in one process, on `MemoryHttpProvider` of
-`@leyyo/server` and `MemoryHttpClientProvider` of `@leyyo/http`, with two copies of each contract
+`@leyyo/server` and `MemoryHttpClientProvider` of `@leyyo/http/testing`, with two copies of each contract
 class (one routed, one handled).

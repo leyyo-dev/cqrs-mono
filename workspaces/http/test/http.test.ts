@@ -25,13 +25,8 @@ import {
   type CommandExecutor,
   type QueryExecutor,
 } from '@leyyo/cqrs';
-import {
-  HttpClient,
-  httpClients,
-  MemoryHttpClientProvider,
-  type HttpClientReply,
-  type HttpClientRequest,
-} from '@leyyo/http';
+import { HttpClient, httpClients, type HttpClientReply, type HttpClientRequest } from '@leyyo/http';
+import { MemoryHttpClientProvider } from '@leyyo/http/testing';
 import { httpMaintenance, httpServer, MemoryHttpProvider, type HttpReply } from '@leyyo/server';
 import {
   cqrsHttp,
