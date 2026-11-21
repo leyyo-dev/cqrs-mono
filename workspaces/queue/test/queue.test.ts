@@ -127,11 +127,11 @@ describe('[1.1] commands through a queue', () => {
       data: { customerId: 'c1', lines: 10 },
     });
     await testTool.settle(30);
-    testMatch.like(await queue.getJob('orders.create-order', invalid), {
+    testMatch.like(await queue.findJob('orders.create-order', invalid), {
       state: 'failed',
       attempts: 1,
     });
-    testMatch.like(await queue.getJob('orders.create-order', failing), {
+    testMatch.like(await queue.findJob('orders.create-order', failing), {
       state: 'failed',
       attempts: 2,
     });
@@ -195,7 +195,7 @@ describe('[1.1] commands through a queue', () => {
     });
     await testTool.settle(30);
     assert.equal(seen.length, 0);
-    testMatch.like(await queue.getJob('orders.create-order', refused), { state: 'failed' });
+    testMatch.like(await queue.findJob('orders.create-order', refused), { state: 'failed' });
     testMatch.like(asked[0], {
       name: 'CreateOrder',
       queue: 'orders.create-order',

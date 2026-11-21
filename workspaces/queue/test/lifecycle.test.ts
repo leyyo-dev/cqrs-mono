@@ -59,7 +59,7 @@ describe('[3.1] the handlers and the workers of QueueHost', () => {
     await lifecycle.start();
     await testTool.settle(30);
     assert.equal(worker.name, 'ShipOrderQueueWorker');
-    testMatch.like(await queue.getJob('orders.ship-order', waiting), {
+    testMatch.like(await queue.findJob('orders.ship-order', waiting), {
       state: 'completed',
     });
     testMatch.same(seen, ['o-1']);
