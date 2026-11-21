@@ -12,6 +12,16 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 cqrs
+🟩 command
+🟩 query
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/cqrs
 
 Commands and queries, apart from each other. A command is something to do: it may change state

@@ -14,6 +14,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 cqrs
+🟩 command
+🟩 query
+🟩 http
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/cqrs-http
 
 Commands and queries of `@leyyo/cqrs` over HTTP: the sending service routes a class to another

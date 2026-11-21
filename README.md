@@ -18,6 +18,13 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 monorepo
+
+🟦 typescript
+
+🟥 x-monorepo
+
 # @leyyo/cqrs-mono
 
 Commands and queries of the Leyyo platform: one handler each, sent in the process or through a

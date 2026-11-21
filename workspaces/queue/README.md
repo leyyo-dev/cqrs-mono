@@ -20,6 +20,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 cqrs
+🟩 command
+🟩 queue
+🟩 jobs
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/cqrs-queue
 
 Commands of `@leyyo/cqrs` through a job queue of `@leyyo/queue`: the sending service routes a
