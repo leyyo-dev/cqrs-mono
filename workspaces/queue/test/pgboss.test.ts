@@ -64,8 +64,8 @@ afterAll(async () => {
 });
 
 // Against `my-postgres` when QUEUE_PGBOSS_HOST (or SQL_POSTGRES_HOST) is set; skipped otherwise.
-describe.skipIf(server === undefined)('[2.1] pg-boss', () => {
-  test('[2.1.1] a routed command reaches the handler of the other side through pg-boss', async () => {
+describe.skipIf(server === undefined)('pg-boss', () => {
+  test('[cqrs-t47] a routed command reaches the handler of the other side through pg-boss', async () => {
     const queue = QueuePgboss.create()
       .configure({
         ...(server ?? { host: '', database: '', user: '' }),

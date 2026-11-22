@@ -1,4 +1,4 @@
-import { ForbiddenError, type AnyClass, type HandlerContext } from '@leyyo/core';
+import { ForbiddenError, Input, Output, type AnyClass, type HandlerContext } from '@leyyo/core';
 import { commands, type CommandDto } from '@leyyo/cqrs';
 import { OnJob, QUEUE_JOB, Worker } from '@leyyo/queue';
 import { cqrsQueueOptionsOf, type CqrsQueueTarget } from './cqrs-queue.ts';
@@ -19,7 +19,7 @@ export interface CqrsQueueCall {
   readonly dataVersion: number;
   /** The own headers of the job, as the sender added them. */
   readonly headers: Readonly<Record<string, string>>;
-  /** The fields of the command as they travelled, not validated yet. */
+  /** The fields of the command, cast and checked by its field rules (`@Input` of the worker). */
   readonly data: unknown;
 }
 
@@ -74,6 +74,8 @@ export function cqrsQueueWorker(
   class CqrsQueueWorker {
     /** Runs one job: `authorize` when given, then the local handler of the command. */
     @OnJob(queue, options.concurrency === undefined ? {} : { concurrency: options.concurrency })
+    @Input(handled)
+    @Output('undefined')
     async run(data: unknown, ctx: HandlerContext): Promise<void> {
       const job = ctx.get(QUEUE_JOB);
       if (authorize !== undefined) {

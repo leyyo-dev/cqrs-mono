@@ -45,8 +45,8 @@ afterEach(async () => {
   seen.length = 0;
 });
 
-describe('[3.1] the handlers and the workers of QueueHost', () => {
-  test('[3.1.1] a job waiting before the start runs its handler; the handlers outlive the workers', async () => {
+describe('the handlers and the workers of QueueHost', () => {
+  test('[cqrs-t46] a job waiting before the start runs its handler; the handlers outlive the workers', async () => {
     const queue = QueueMemory.create().configure({ retries: 0, retryDelayMs: 1 }).attach();
     await queue.connect();
     const waiting = await queue.add('orders.ship-order', { data: { orderId: 'o-1' } });

@@ -76,8 +76,8 @@ afterEach(async () => {
   seen.length = 0;
 });
 
-describe('[1.1] commands through a queue', () => {
-  test('[1.1.1] a routed command becomes a job; the worker of the other side runs its handler', async () => {
+describe('commands through a queue', () => {
+  test('[cqrs-t48] a routed command becomes a job; the worker of the other side runs its handler', async () => {
     const queue = await open();
     commands.route(Sent, cqrsQueue('orders.create-order'));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order', { concurrency: 2 });
@@ -103,7 +103,7 @@ describe('[1.1] commands through a queue', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.2] the sender validates first: a command that breaks its rules adds no job', async () => {
+  test('[cqrs-t49] the sender validates first: a command that breaks its rules adds no job', async () => {
     const queue = await open();
     commands.route(Sent, cqrsQueue('orders.create-order'));
     await assert.rejects(
@@ -113,7 +113,7 @@ describe('[1.1] commands through a queue', () => {
     assert.equal(queue.native.size, 0);
   });
 
-  test('[1.1.3] a job whose data breaks the rules fails at once; a failing handler is tried again', async () => {
+  test('[cqrs-t50] a job whose data breaks the rules fails at once; a failing handler is tried again', async () => {
     const queue = await open();
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
@@ -139,7 +139,7 @@ describe('[1.1] commands through a queue', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.4] the queue may name its connection and the options of its jobs', async () => {
+  test('[cqrs-t51] the queue may name its connection and the options of its jobs', async () => {
     await open();
     const other = await open('orders');
     commands.route(
@@ -151,7 +151,7 @@ describe('[1.1] commands through a queue', () => {
     testMatch.like(other.native.get(id)?.wire, { priority: 5 });
   });
 
-  test('[1.1.5] a query cannot go through a queue', () => {
+  test('[cqrs-t52] a query cannot go through a queue', () => {
     @Query()
     class CountOrders extends QueryDto<number> {}
     assert.throws(() => {
@@ -159,7 +159,7 @@ describe('[1.1] commands through a queue', () => {
     }, DeveloperError);
   });
 
-  test('[1.1.6] the data version of the job reaches the handler', async () => {
+  test('[cqrs-t53] the data version of the job reaches the handler', async () => {
     const queue = await open();
     commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', job: { dataVersion: 3 } }));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
@@ -176,7 +176,7 @@ describe('[1.1] commands through a queue', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.7] authorize decides before the handler; a refused job runs nothing', async () => {
+  test('[cqrs-t54] authorize decides before the handler; a refused job runs nothing', async () => {
     const queue = await open();
     const asked: CqrsQueueCall[] = [];
     const worker = cqrsQueueWorker(Handled, 'orders.create-order', {
@@ -212,7 +212,7 @@ describe('[1.1] commands through a queue', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.8] a bigint goes as its digits; a circular command is a DeveloperError, never a native TypeError', async () => {
+  test('[cqrs-t55] a bigint goes as its digits; a circular command is a DeveloperError, never a native TypeError', async () => {
     const queue = await open();
     const transport = cqrsQueue('orders.create-order');
     const call = { name: 'CreateOrder', isQuery: false } as Parameters<typeof transport.send>[1];

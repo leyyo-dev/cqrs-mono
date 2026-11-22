@@ -54,6 +54,8 @@ const id = await commands.send(Object.assign(new CreateOrder(), { customerId: 'c
 how one runs, so the same handlers work on any data source. The log line carries only the error's
 name on failure; the error is logged once, by whoever handles it.
 
+**cqrs-u4**
+
 ## Missing handlers fail the start, not the first call (2026-11-13)
 
 **Situation.** A command class is added to a contracts package, but its handler is not written yet,
@@ -74,6 +76,8 @@ code to write.
 - A wrong setup fails in CI or on the developer's machine, never on the first request in
   production.
 - One handler per class is a rule the framework keeps, not a convention.
+
+**cqrs-u5**
 
 ## One call wherever the handler is: routes to transports (2026-11-14)
 
@@ -116,6 +120,8 @@ queries.route(GetOrder, cqrsHttp('orders'));
 span are the same as for a local call. A transport is any `CqrsTransport` (`tech`,
 `canCarryQueries`, `send`); only a transport that brings an answer back carries queries.
 
+**cqrs-u6**
+
 ## Commands through a job queue, with a check of who sent them (2026-11-14)
 
 **Situation.** Shipping an order is slow and must survive a restart, so the command should go
@@ -151,6 +157,8 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', {
 **Why it is shaped this way.** Without `authorize` the publishers of the queue are trusted and the
 command runs as the system; the README says to keep the writers of the queue to the services of
 its policy. Queries cannot go through a queue, since no answer comes back.
+
+**cqrs-u7**
 
 ## Commands and queries over HTTP, never open (2026-11-14)
 
@@ -194,6 +202,8 @@ cqrsHttpReceiver.serve(
 never the default: a service that trusts every caller writes `authorize: () => true` and says so.
 A served class must have its local handler at start (`leyyo.cqrs.http.no-handler`).
 
+**cqrs-u8**
+
 ## The data version of a queued command reaches the handler (2026-11-14)
 
 **Situation.** A command's fields change while old jobs still wait in the queue. The handler must
@@ -215,6 +225,8 @@ async execute(command: ShipOrder, received: CqrsReceived): Promise<void> {
 - A breaking change of a command can roll out while old jobs drain, without a second queue.
 - The fields are still validated with the current class.
 
+**cqrs-u9**
+
 ## No failed jobs while the service starts or stops (2026-11-14)
 
 **Situation.** A queue worker starts at bootstrap and may take a job before the command handlers
@@ -234,6 +246,8 @@ queues stopped.
 - Deploys and scale-downs do not leave `leyyo.cqrs.unknown-message` failures behind.
 - Nothing to write in the application; importing the transport is enough.
 
+**cqrs-u10**
+
 ## Waiting for a queued command's result (planned, todo [1])
 
 **Situation.** A command through a queue answers only the id of its job, while its class declares
@@ -247,6 +261,8 @@ takes a list or the classes of a whole contracts package.
 **In NestJS.** `@MessagePattern` with `ClientProxy.send` gives request/reply over a transport
 today; here NestJS is ahead.
 
+**cqrs-u11**
+
 ## At parity with NestJS
 
 - `@Command` / `@Query` with one handler each, and the two buses: `@nestjs/cqrs` has the same
@@ -254,3 +270,5 @@ today; here NestJS is ahead.
 - Events: Leyyo has no event bus in this package on purpose. A handler publishes through the
   outbox of an entity (in the same transaction), a broker producer of leyyo/broker-mono, or
   `localEvents` of `@leyyo/app-events`. `@nestjs/cqrs` has an `EventBus` and in-process sagas.
+
+**cqrs-u12**

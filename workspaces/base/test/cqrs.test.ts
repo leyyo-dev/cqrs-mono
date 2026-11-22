@@ -34,8 +34,8 @@ afterEach(() => {
   tracing.$testReset();
 });
 
-describe('[1.1] commands', () => {
-  test('[1.1.1] a command is validated, runs its handler from the container and returns its result', async () => {
+describe('commands', () => {
+  test('[cqrs-t13] a command is validated, runs its handler from the container and returns its result', async () => {
     @Injectable()
     class OrderStore {
       readonly ids: string[] = [];
@@ -65,7 +65,7 @@ describe('[1.1] commands', () => {
     assert.equal(commands.has(CreateOrder), false);
   });
 
-  test('[1.1.2] a command that breaks its field rules never reaches the handler', async () => {
+  test('[cqrs-t14] a command that breaks its field rules never reaches the handler', async () => {
     const seen: string[] = [];
     @Command()
     class RenameOrder extends CommandDto {
@@ -85,7 +85,7 @@ describe('[1.1] commands', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.3] a handler that asks for it runs inside the configured transaction', async () => {
+  test('[cqrs-t15] a handler that asks for it runs inside the configured transaction', async () => {
     const steps: string[] = [];
     commands.configure({
       transaction: async (work) => {
@@ -133,7 +133,7 @@ describe('[1.1] commands', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.4] a command runs in the context of the caller; a native error comes back as a BaseError', async () => {
+  test('[cqrs-t16] a command runs in the context of the caller; a native error comes back as a BaseError', async () => {
     const kinds: string[] = [];
     @Command()
     class TouchOrder extends CommandDto {}
@@ -155,8 +155,8 @@ describe('[1.1] commands', () => {
   });
 });
 
-describe('[1.2] queries', () => {
-  test('[1.2.1] a query is validated and answered by its handler', async () => {
+describe('queries', () => {
+  test('[cqrs-t17] a query is validated and answered by its handler', async () => {
     interface Order {
       readonly id: string;
     }
@@ -181,7 +181,7 @@ describe('[1.2] queries', () => {
     await lifecycle.stop();
   });
 
-  test('[1.2.2] a command is not a query: asking it is a developer error', async () => {
+  test('[cqrs-t18] a command is not a query: asking it is a developer error', async () => {
     @Command()
     class CloseOrder extends CommandDto {}
     @CommandHandler(CloseOrder)
@@ -200,8 +200,8 @@ describe('[1.2] queries', () => {
   });
 });
 
-describe('[1.3] checks at start', () => {
-  test('[1.3.1] two handlers of one command fail the start', async () => {
+describe('checks at start', () => {
+  test('[cqrs-t19] two handlers of one command fail the start', async () => {
     @Command()
     class ShipOrder extends CommandDto {}
     @CommandHandler(ShipOrder)
@@ -223,7 +223,7 @@ describe('[1.3] checks at start', () => {
     assert.equal(commands.has(ShipOrder), false);
   });
 
-  test('[1.3.2] a command or a query without a handler fails the start', async () => {
+  test('[cqrs-t20] a command or a query without a handler fails the start', async () => {
     @Command()
     class ArchiveOrder extends CommandDto {}
     const error = (await testTool.rejectionOf(testTool.lifecycle([]).start())) as DeveloperError;
@@ -237,7 +237,7 @@ describe('[1.3] checks at start', () => {
     testMatch.same(second.params['messages'], [CountOrders.name]);
   });
 
-  test('[1.3.3] a handler of a class that is not a command fails the start', async () => {
+  test('[cqrs-t21] a handler of a class that is not a command fails the start', async () => {
     class PlainOrder extends CommandDto {}
     @CommandHandler(PlainOrder)
     class PlainOrderHandler implements CommandExecutor<PlainOrder> {
@@ -251,7 +251,7 @@ describe('[1.3] checks at start', () => {
     assert.equal(error.code, 'leyyo.cqrs.not-a-message');
   });
 
-  test('[1.3.4] a transactional handler without a configured transaction fails the start', async () => {
+  test('[cqrs-t22] a transactional handler without a configured transaction fails the start', async () => {
     @Command()
     class RefundOrder extends CommandDto {}
     @CommandHandler(RefundOrder, { transaction: true })
@@ -266,7 +266,7 @@ describe('[1.3] checks at start', () => {
     assert.equal(error.code, 'leyyo.cqrs.no-transaction');
   });
 
-  test('[1.3.5] sending before the start, or a plain object, is a developer error', async () => {
+  test('[cqrs-t23] sending before the start, or a plain object, is a developer error', async () => {
     @Command()
     class HoldOrder extends CommandDto {}
     const early = (await testTool.rejectionOf(commands.send(new HoldOrder()))) as DeveloperError;
@@ -284,7 +284,7 @@ describe('[1.3] checks at start', () => {
     await lifecycle.stop();
   });
 
-  test('[1.3.6] a handler without execute fails the start', async () => {
+  test('[cqrs-t24] a handler without execute fails the start', async () => {
     @Command()
     class LockOrder extends CommandDto {}
     // Only the type check is bypassed here, to reach the check at start.
@@ -301,8 +301,8 @@ describe('[1.3] checks at start', () => {
   });
 });
 
-describe('[1.4] traces', () => {
-  test('[1.4.1] every call in a context runs in a span of its own, ended with its error', async () => {
+describe('traces', () => {
+  test('[cqrs-t25] every call in a context runs in a span of its own, ended with its error', async () => {
     const spans: string[] = [];
     tracing.use({
       start: (name): TraceSpan => ({

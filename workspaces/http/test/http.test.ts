@@ -201,8 +201,8 @@ afterAll(async () => {
   provider.$testClear('http-client');
 });
 
-describe('[1.1] commands and queries over HTTP', () => {
-  test('[1.1.1] a routed command runs the handler of the other side and answers its result', async () => {
+describe('commands and queries over HTTP', () => {
+  test('[cqrs-t34] a routed command runs the handler of the other side and answers its result', async () => {
     const id = await asl.run(
       'test',
       () => commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
@@ -212,21 +212,21 @@ describe('[1.1] commands and queries over HTTP', () => {
     assert.equal(correlations.at(-1), 'c-42');
   });
 
-  test('[1.1.2] a routed query answers what the handler of the other side returns', async () => {
+  test('[cqrs-t35] a routed query answers what the handler of the other side returns', async () => {
     testMatch.same(await queries.ask(Object.assign(new SentGet(), { orderId: 'o7' })), {
       id: 'o7',
       lines: 2,
     });
   });
 
-  test('[1.1.3] an error of the other side comes back as its class', async () => {
+  test('[cqrs-t36] an error of the other side comes back as its class', async () => {
     await assert.rejects(
       commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 10 })),
       ConflictError,
     );
   });
 
-  test('[1.1.4] data the receiver refuses comes back as 422, UnprocessableContentError', async () => {
+  test('[cqrs-t37] data the receiver refuses comes back as 422, UnprocessableContentError', async () => {
     const reply = await memory.inject({
       method: 'POST',
       path: '/orders-api/leyyo/cqrs/commands/CreateOrder',
@@ -239,7 +239,7 @@ describe('[1.1] commands and queries over HTTP', () => {
     );
   });
 
-  test('[1.1.5] a command the other side does not serve is a CqrsMessageNotFoundError', async () => {
+  test('[cqrs-t38] a command the other side does not serve is a CqrsMessageNotFoundError', async () => {
     await assert.rejects(
       commands.send(Object.assign(new SentCancel(), { orderId: 'o1' })),
       CqrsMessageNotFoundError,
@@ -253,8 +253,8 @@ describe('[1.1] commands and queries over HTTP', () => {
   });
 });
 
-describe('[1.2] protection of the receiving side', () => {
-  test('[1.2.1] serve without authorize fails with leyyo.cqrs.http.no-authorize', () => {
+describe('protection of the receiving side', () => {
+  test('[cqrs-t39] serve without authorize fails with leyyo.cqrs.http.no-authorize', () => {
     const serve = cqrsHttpReceiver.serve.bind(cqrsHttpReceiver) as (served: object) => unknown;
     assert.equal(
       testTool.codeOf(() => serve({ commands: [HandledCreate] })),
@@ -262,7 +262,7 @@ describe('[1.2] protection of the receiving side', () => {
     );
   });
 
-  test('[1.2.2] authorize sees every call; false answers 403 and runs no handler', async () => {
+  test('[cqrs-t40] authorize sees every call; false answers 403 and runs no handler', async () => {
     const before = correlations.length;
     isAllowed = false;
     try {
@@ -283,7 +283,7 @@ describe('[1.2] protection of the receiving side', () => {
     testMatch.like(authorized.at(-1), { kind: 'command', name: 'CreateOrder' });
   });
 
-  test('[1.2.3] a permission of a class is asked with no fallback: 403 without a hook', async () => {
+  test('[cqrs-t41] a permission of a class is asked with no fallback: 403 without a hook', async () => {
     const inject = (): Promise<HttpReply> =>
       memory.inject({
         method: 'POST',
@@ -303,7 +303,7 @@ describe('[1.2] protection of the receiving side', () => {
     }
   });
 
-  test('[1.2.4] the maintenance of the hub turns the routes off; other routes stay', async () => {
+  test('[cqrs-t42] the maintenance of the hub turns the routes off; other routes stay', async () => {
     const inject = (): Promise<HttpReply> =>
       memory.inject({
         method: 'POST',
@@ -329,7 +329,7 @@ describe('[1.2] protection of the receiving side', () => {
     assert.equal((await inject()).status, 200);
   });
 
-  test('[1.2.5] a class without @Command() or @Query() is refused when served', () => {
+  test('[cqrs-t43] a class without @Command() or @Query() is refused when served', () => {
     assert.equal(
       testTool.codeOf(() => cqrsHttpReceiver.serve({ commands: [HandledGet] }, { authorize })),
       'leyyo.cqrs.http.not-a-message',
@@ -340,7 +340,7 @@ describe('[1.2] protection of the receiving side', () => {
     );
   });
 
-  test('[1.2.6] the start fails when a served class has no local handler', () => {
+  test('[cqrs-t44] the start fails when a served class has no local handler', () => {
     assert.ok(
       lifecycleExtensions
         .list()

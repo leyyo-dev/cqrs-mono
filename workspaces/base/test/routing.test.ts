@@ -39,8 +39,8 @@ class FakeTransport implements CqrsTransport {
   }
 }
 
-describe('[4.1] routes', () => {
-  test('[4.1.1] a routed command is validated and handed to its transport, without a handler here', async () => {
+describe('routes', () => {
+  test('[cqrs-t28] a routed command is validated and handed to its transport, without a handler here', async () => {
     @Command()
     class CreateInvoice extends CommandDto<string> {
       @Field('string') orderId!: string;
@@ -66,7 +66,7 @@ describe('[4.1] routes', () => {
     await lifecycle.stop();
   });
 
-  test('[4.1.2] what the transport throws comes back to the sender', async () => {
+  test('[cqrs-t29] what the transport throws comes back to the sender', async () => {
     @Command()
     class VoidInvoice extends CommandDto {}
     commands.route(
@@ -76,7 +76,7 @@ describe('[4.1] routes', () => {
     await assert.rejects(commands.send(new VoidInvoice()), ConflictError);
   });
 
-  test('[4.1.3] a command both routed and handled here fails the start', async () => {
+  test('[cqrs-t30] a command both routed and handled here fails the start', async () => {
     @Command()
     class SendInvoice extends CommandDto {}
     @CommandHandler(SendInvoice)
@@ -98,7 +98,7 @@ describe('[4.1] routes', () => {
     assert.equal(typeof error.params['fix'], 'string');
   });
 
-  test('[4.1.4] only a command class is routed, and only once', async () => {
+  test('[cqrs-t31] only a command class is routed, and only once', async () => {
     class PlainInvoice extends CommandDto {}
     const transport = new FakeTransport(false, () => Promise.resolve(undefined));
     const plain = (await testTool.rejectionOf(() => {
@@ -114,7 +114,7 @@ describe('[4.1] routes', () => {
     assert.equal(twice.code, 'leyyo.cqrs.duplicate-route');
   });
 
-  test('[4.1.5] a query goes only through a transport that answers', async () => {
+  test('[cqrs-t32] a query goes only through a transport that answers', async () => {
     @Query()
     class CountInvoices extends QueryDto<number> {
       @Field('string') customerId!: string;
@@ -132,7 +132,7 @@ describe('[4.1] routes', () => {
     await lifecycle.stop();
   });
 
-  test('[4.1.6] a received message runs its local handler with its fields cast and validated', async () => {
+  test('[cqrs-t33] a received message runs its local handler with its fields cast and validated', async () => {
     const seen: unknown[] = [];
     @Command()
     class PayInvoice extends CommandDto<string> {

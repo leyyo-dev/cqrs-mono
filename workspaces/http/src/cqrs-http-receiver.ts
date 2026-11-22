@@ -4,6 +4,8 @@ import {
   Fqn,
   lifecycleExtensions,
   permissionCheck,
+  RawInput,
+  RawOutput,
   registry,
   testResets,
   type AnyClass,
@@ -306,6 +308,8 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
       /** Runs a command with its local handler; answers what the handler returns. */
       @Post('/commands/:name')
       @Status(200)
+      @RawInput()
+      @RawOutput()
       command(_input: unknown, ctx?: HandlerContext): Promise<unknown> {
         return run('command', ctx);
       }
@@ -313,6 +317,8 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
       /** Answers a query with its local handler. */
       @Post('/queries/:name')
       @Status(200)
+      @RawInput()
+      @RawOutput()
       query(_input: unknown, ctx?: HandlerContext): Promise<unknown> {
         return run('query', ctx);
       }

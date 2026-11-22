@@ -35,8 +35,8 @@ function measured(
   return { sum: calls.reduce((total, c) => total + c.value, 0), count: calls.length };
 }
 
-describe('[2.1] with a metrics package plugged into the core', () => {
-  test('[2.1.1] the metrics count every call by name and result', async () => {
+describe('with a metrics package plugged into the core', () => {
+  test('[cqrs-t26] the metrics count every call by name and result', async () => {
     @Command()
     class SplitOrder extends CommandDto {
       @Field('leyyo.core.Integer') parts!: number;
