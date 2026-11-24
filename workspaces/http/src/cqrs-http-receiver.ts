@@ -187,11 +187,15 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
   async run(kind: Kind, ctx: HandlerContext | undefined): Promise<unknown> {
     const request = ctx?.find(HTTP_REQUEST);
     if (ctx === undefined || request === undefined) {
-      throw new DeveloperError('leyyo.cqrs.http.no-request', {
-        target: 'CqrsController',
-        hint: 'The endpoints of /leyyo/cqrs read the name from the path of the HTTP request; they run only as HTTP routes of @leyyo/server.',
-        fix: `Send POST /leyyo/cqrs/${kind === 'command' ? 'commands' : 'queries'}/{Name} over HTTP (in a test: memory.inject({ method: 'POST', path })), or call ${kind === 'command' ? 'commands' : 'queries'}.receive(Class, data) directly.`,
-      });
+      throw new DeveloperError(
+        'leyyo.cqrs.http.no-request',
+        `The ${kind} endpoint of /leyyo/cqrs was called without an HTTP request`,
+        {
+          target: 'CqrsController',
+          hint: 'The endpoints of /leyyo/cqrs read the name from the path of the HTTP request; they run only as HTTP routes of @leyyo/server.',
+          fix: `Send POST /leyyo/cqrs/${kind === 'command' ? 'commands' : 'queries'}/{Name} over HTTP (in a test: memory.inject({ method: 'POST', path })), or call ${kind === 'command' ? 'commands' : 'queries'}.receive(Class, data) directly.`,
+        },
+      );
     }
     this._checkMaintenance(ctx);
     const name = request.params['name'] ?? '';
