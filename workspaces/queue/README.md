@@ -74,7 +74,9 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
 
 - Called at import, it makes a `@Worker` class with one `@OnJob` method for the queue (named
   `ShipOrderQueueWorker`; `{ queue, connection }` for another connection), which `QueueHost`
-  starts with the other workers. It returns the class, for `workers.mount({ workers })` in tests.
+  starts with the other workers of the application. It returns the class: an application that
+  names its own `classes` lists it among them (`QueueHost` starts only the workers of its
+  application), and tests pass it to `workers.mount({ workers })`.
 - `QueueHost` starts the workers at bootstrap and stops them at shutdown. A job taken before the
   handlers are mounted waits for them, and `CqrsQueueHost` (joins the application on import)
   keeps them mounted until the workers stopped, so no job fails with

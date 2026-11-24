@@ -50,8 +50,10 @@ describe('the handlers and the workers of QueueHost', () => {
     const queue = QueueMemory.create().configure({ retries: 0, retryDelayMs: 1 }).attach();
     await queue.connect();
     const waiting = await queue.add('orders.ship-order', { data: { orderId: 'o-1' } });
+    // The application names its classes, so the worker class is one of them.
     const lifecycle = testTool.lifecycle([
       ShipOrderHandler,
+      worker,
       QueueHost,
       CqrsQueueHost,
       BeforeWorkersStop,

@@ -36,7 +36,7 @@ class CqrsHttpTransport implements CqrsTransport {
  * (`queries.ask` alike, at `/leyyo/cqrs/queries/{Name}`). The answer comes back as JSON: dates
  * are strings there. An error of the other side comes back as its class, revived by the client
  * (`ConflictError`, a class of the contracts package; the field rules refusing it on that side
- * is a 422, `UnprocessableContentError`); a timeout or a network failure is the client's own
+ * is a 422, `ValidationError` with the refused fields as its items); a timeout or a network failure is the client's own
  * error. The client sends the correlation id and its token as for
  * any request. `path` replaces `/leyyo/cqrs` when something in between (a gateway) serves it
  * elsewhere.

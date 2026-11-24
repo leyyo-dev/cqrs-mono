@@ -58,8 +58,9 @@ export interface CqrsQueueWorkerOptions {
  * cqrsQueueWorker(CreateOrder, 'orders.create-order', { concurrency: 5 });
  * ```
  * Call it at import, before the application starts: it makes a `@Worker` class (returned, for
- * `workers.mount({ workers })` in tests), which `QueueHost` starts with the others. The class
- * of `command` comes from the contracts package both services share.
+ * `workers.mount({ workers })` in tests), which `QueueHost` starts with the other workers of the
+ * application; an application that names its own `classes` lists the returned class among them.
+ * The class of `command` comes from the contracts package both services share.
  */
 export function cqrsQueueWorker(
   command: abstract new () => CommandDto<unknown>,

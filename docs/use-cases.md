@@ -194,7 +194,7 @@ cqrsHttpReceiver.serve(
 - `authorize` is required (`leyyo.cqrs.http.no-authorize` without it); a class may also need a
   permission, asked of `permissionCheck` with no fallback, so it is 403 without a security hook.
 - Errors of the other side come back as their classes (`ConflictError`, a registered error of the
-  contracts package, `UnprocessableContentError` for refused fields).
+  contracts package, `ValidationError` with the refused fields for data refused there).
 - The maintenance commands of the hub turn these routes off like the application's own (503
   `RouteMaintenanceError`); the probes and the metrics stay on.
 

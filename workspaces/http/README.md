@@ -63,7 +63,7 @@ const id = await commands.send(Object.assign(new CreateOrder(), { customerId }))
   (dates are strings there).
 - An error of the other side comes back as its class, revived by the client: `ConflictError`, a
   registered error class of the contracts package; the field rules refusing the data there is a
-  422, `UnprocessableContentError`; a name the other side does not serve is
+  422, `ValidationError` with the refused fields as its items; a name the other side does not serve is
   `CqrsMessageNotFoundError` (404). A timeout or a network failure is the client's own error.
 - The client sends the correlation id, the baggage and its token as for any request; a `POST` is
   never sent twice unless its `retry` says so.

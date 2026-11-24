@@ -9,7 +9,7 @@ import {
   lifecycleExtensions,
   permissionCheck,
   provider,
-  UnprocessableContentError,
+  ValidationError,
   type HandlerContext,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -226,17 +226,19 @@ describe('commands and queries over HTTP', () => {
     );
   });
 
-  test('[cqrs-t37] data the receiver refuses comes back as 422, UnprocessableContentError', async () => {
+  test('[cqrs-t37] data the receiver refuses comes back as 422, ValidationError with its fields', async () => {
     const reply = await memory.inject({
       method: 'POST',
       path: '/orders-api/leyyo/cqrs/commands/CreateOrder',
       body: { customerId: 'c1', lines: 'many' },
     });
     assert.equal(reply.status, 422);
-    await assert.rejects(
+    const error = await testTool.rejectionOf(
       commands.send(Object.assign(new SentOldCreate(), { customerId: 'c1', lines: 'many' })),
-      UnprocessableContentError,
     );
+    assert.ok(error instanceof ValidationError);
+    assert.equal(error.params['$status'], 422);
+    assert.ok(error.leaves.length > 0);
   });
 
   test('[cqrs-t38] a command the other side does not serve is a CqrsMessageNotFoundError', async () => {
