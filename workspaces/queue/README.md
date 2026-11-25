@@ -55,8 +55,13 @@ const jobId = await commands.send(Object.assign(new ShipOrder(), { orderId }));
 
 - Every command sent is validated here, then added as a job of the queue with its fields as JSON,
   on the `main` connection; `{ queue, connection, job }` names another connection and the options
-  of the jobs (`priority`, `delayMs`, `retries`, `retryDelayMs`, `isBackoff`, `dataVersion`). The
-  queue may be given by its policy (`MessagingPolicy` of `@leyyo/core`).
+  of the jobs (`priority`, `delayMs`, `retries`, `retryDelayMs`, `isBackoff`, `dataVersion`,
+  `headers`). The queue may be given by its policy (`MessagingPolicy` of `@leyyo/core`).
+- `job.headers` are own headers of every job of the route, e.g. the name of the sending service
+  for `authorize` of the worker (see Handling). The connection writes `content-type`, the
+  correlation id and `data-version` itself; a route that names one of them fails at the first send
+  (`leyyo.queue.reserved-header`). Nothing else of the call travels: no token, no headers of an
+  HTTP request that led to it.
 - `send` resolves with the id of the job once it is added; the handler runs later, in the other
   service, and what it returns goes nowhere. A command meant for a queue therefore returns nothing
   (`extends CommandDto`), or the caller reads the answer as the job id.
@@ -94,13 +99,25 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
   system, whoever added the job. Keep the writers of the queue to the services of its policy, or
   give `authorize`, which runs before the handler of every job with what the job carries (its
   queue, id, try, `dataVersion`, headers and raw data); `false` fails the try with
-  `ForbiddenError`, tried again as the queue says:
+  `ForbiddenError`, tried again as the queue says. The headers are the ones the sending route
+  gives with `job.headers`:
 
   ```ts
+  // the sending service
+  commands.route(
+    ShipOrder,
+    cqrsQueue({ queue: 'orders.ship-order', job: { headers: { Caller: 'sales-service' } } }),
+  );
+
+  // the handling service
   cqrsQueueWorker(ShipOrder, 'orders.ship-order', {
     authorize: (call) => call.headers['Caller'] === 'sales-service',
   });
   ```
+
+  A header is what the sender says, not a proof: whoever can add jobs to the queue can write it
+  too. `authorize` sorts the jobs of the services that keep to the contract; the writers of the
+  queue are still kept to its policy.
 
 ## Tests
 

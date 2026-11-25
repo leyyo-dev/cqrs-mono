@@ -17,7 +17,7 @@ export interface CqrsQueueCall {
   readonly attempt: number;
   /** The version of the data's schema the sender wrote. */
   readonly dataVersion: number;
-  /** The own headers of the job, as the sender added them. */
+  /** The own headers of the job, as the sender added them (`job.headers` of `cqrsQueue`). */
   readonly headers: Readonly<Record<string, string>>;
   /** The fields of the command, cast and checked by its field rules (`@Input` of the worker). */
   readonly data: unknown;
@@ -27,7 +27,8 @@ export interface CqrsQueueCall {
  * Decides whether a job of the queue may run its command: `false` fails the try with
  * `ForbiddenError` (tried again as the queue says, like every failed try); throwing fails it with
  * that error. A queue carries no caller of its own: what `authorize` can check is what the job
- * carries (its headers, its data) and the policy of the queue.
+ * carries (its headers, which the sending route sets with `job.headers`; its data) and the policy
+ * of the queue. A header is what the sender says, not a proof.
  */
 export type CqrsQueueAuthorize = (
   call: CqrsQueueCall,

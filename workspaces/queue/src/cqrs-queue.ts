@@ -2,10 +2,16 @@ import { DeveloperError, messagingPolicyTool, serialize, type MessagingTarget } 
 import type { CqrsTransport } from '@leyyo/cqrs';
 import { queues, type AddInput } from '@leyyo/queue';
 
-/** The options of the jobs a routed command becomes; the connection's own by default. */
+/**
+ * The options of the jobs a routed command becomes; the connection's own by default. `headers` are
+ * own headers of every job (`{ Caller: 'sales-service' }`), which `authorize` of the worker reads
+ * as `call.headers`; the connection writes `content-type`, the correlation id and `data-version`
+ * itself (`leyyo.queue.reserved-header` at the first send for one of them). A header is what the
+ * sender says, not a proof: whoever can add jobs to the queue can write it too.
+ */
 export type CqrsJobOptions = Pick<
   AddInput,
-  'dataVersion' | 'delayMs' | 'priority' | 'retries' | 'retryDelayMs' | 'isBackoff'
+  'dataVersion' | 'headers' | 'delayMs' | 'priority' | 'retries' | 'retryDelayMs' | 'isBackoff'
 >;
 
 /** Where the jobs go: a queue of a connection, and how they are added. */
@@ -72,7 +78,8 @@ class CqrsQueueTransport implements CqrsTransport {
 /**
  * The transport of commands through a job queue: `commands.route(CreateOrder,
  * cqrsQueue('orders.create-order'))` adds every `CreateOrder` sent as a job of that queue, with
- * its fields as JSON, on the `main` connection (or `{ queue, connection, job }`). `commands.send`
+ * its fields as JSON, on the `main` connection (or `{ queue, connection, job }`, `job.headers` for
+ * own headers of every job, e.g. the sender's name for `authorize`). `commands.send`
  * then resolves with the id of the job, once it is added; the handler runs later, in the service
  * whose `cqrsQueueWorker` takes the queue, and its result goes nowhere. The job keeps the
  * correlation id of the call. Queries cannot be routed to it (`leyyo.cqrs.transport-kind`): no

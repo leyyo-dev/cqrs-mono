@@ -174,4 +174,45 @@ describe('routes', () => {
     assert.equal(routed.code, 'leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });
+
+  test('[cqrs-t56] a message without a handler names the call that got it: send, ask or receive', async () => {
+    @Command()
+    class OpenLedger extends CommandDto {}
+    @CommandHandler(OpenLedger)
+    class OpenLedgerHandler implements CommandExecutor<OpenLedger> {
+      execute(): void {
+        // nothing to do
+      }
+    }
+    const lifecycle = testTool.lifecycle([OpenLedgerHandler]);
+    await lifecycle.start();
+    // Declared after the start, so neither has a handler or a route.
+    @Command()
+    class CloseLedger extends CommandDto {}
+    @Query()
+    class CountLedgers extends QueryDto<number> {}
+    const sent = (await testTool.rejectionOf(commands.send(new CloseLedger()))) as DeveloperError;
+    const received = (await testTool.rejectionOf(() =>
+      commands.receive(CloseLedger, {}),
+    )) as DeveloperError;
+    const asked = (await testTool.rejectionOf(queries.ask(new CountLedgers()))) as DeveloperError;
+    const answered = (await testTool.rejectionOf(() =>
+      queries.receive(CountLedgers, {}),
+    )) as DeveloperError;
+    assert.equal(sent.message, 'commands.send got CloseLedger, which has no command handler');
+    assert.equal(
+      received.message,
+      'commands.receive got CloseLedger, which has no command handler',
+    );
+    assert.equal(asked.message, 'queries.ask got CountLedgers, which has no query handler');
+    assert.equal(answered.message, 'queries.receive got CountLedgers, which has no query handler');
+    for (const error of [sent, received, asked, answered]) {
+      assert.equal(error.code, 'leyyo.cqrs.unknown-message');
+    }
+    testMatch.like(received.params, {
+      hint: testMatch.text(/^commands\.receive takes a @Command\(\) class/),
+      fix: testMatch.text('send CloseLedger to the service that handles it'),
+    });
+    await lifecycle.stop();
+  });
 });

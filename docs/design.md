@@ -43,6 +43,10 @@ transport)`); the sender's code does not change.
 - A queue carries no caller: `cqrsQueueWorker` trusts the publishers of its queue unless it is
   given `authorize`, asked before the handler of every job (`false` is `ForbiddenError`). The
   job's `dataVersion` goes on to the handler (`CqrsReceived`).
+- A route gives its jobs own headers with `job.headers` of `cqrsQueue` (2026-11-25), so a sender
+  can name itself for `authorize`; nothing else of the call travels. A header is a claim, not a
+  proof: no token goes into a job, which would sit in the queue's store and could expire before
+  the last retry. The writers of a queue are kept to its policy.
 - The HTTP endpoints are `POST /leyyo/cqrs/commands/{Name}` and `/leyyo/cqrs/queries/{Name}` below
   the context path, served by a controller whose FQN is in Leyyo's scope; only the classes the
   service names are served (`cqrsHttpReceiver.serve`), another name is 404.

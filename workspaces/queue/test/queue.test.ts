@@ -229,4 +229,35 @@ describe('commands through a queue', () => {
     assert.equal(error.message, 'A Object sent to a queue has a circular reference');
     assert.equal(queue.native.size, 1);
   });
+
+  test('[cqrs-t57] the route gives every job its own headers, which authorize reads', async () => {
+    await open();
+    commands.route(
+      Sent,
+      cqrsQueue({ queue: 'orders.create-order', job: { headers: { Caller: 'sales-service' } } }),
+    );
+    const asked: CqrsQueueCall[] = [];
+    const worker = cqrsQueueWorker(Handled, 'orders.create-order', {
+      authorize: (call) => {
+        asked.push(call);
+        return call.headers['Caller'] === 'sales-service';
+      },
+    });
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+    await lifecycle.start();
+    await workers.mount({ workers: [worker] });
+    await commands.send(Object.assign(new Sent(), { customerId: 'c6', lines: 1 }));
+    await testTool.settle(30);
+    assert.equal(seen.length, 1);
+    assert.equal(asked[0]?.headers['Caller'], 'sales-service');
+    // The connection writes its own headers; a route that names one fails at the send.
+    const reserved = cqrsQueue({
+      queue: 'orders.create-order',
+      job: { headers: { 'Data-Version': '3' } },
+    });
+    const call = { name: 'CreateOrder', isQuery: false } as Parameters<typeof reserved.send>[1];
+    const error = await testTool.rejectionOf(reserved.send({ customerId: 'c7', lines: 1 }, call));
+    testMatch.like(error, { code: 'leyyo.queue.reserved-header' });
+    await lifecycle.stop();
+  });
 });

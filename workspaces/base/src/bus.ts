@@ -330,7 +330,7 @@ export class CqrsBus {
     if (transport !== undefined) {
       return this._run(cls, message, { transport });
     }
-    return Promise.reject(this._unknown(cls));
+    return Promise.reject(this._unknown(cls, false));
   }
 
   /**
@@ -348,7 +348,7 @@ export class CqrsBus {
     }
     const route = this._routes.get(message);
     if (route === undefined) {
-      throw this._unknown(message);
+      throw this._unknown(message, true);
     }
     return this._run(message, data, { route, received });
   }
@@ -428,10 +428,18 @@ export class CqrsBus {
     return this._spec.kind === 'command' ? 'Command' : 'Query';
   }
 
-  /** The error of a message the bus cannot send. */
-  private _unknown(cls: AnyClass): DeveloperError {
+  /**
+   * The error of a message the bus cannot send or receive; `isReceived` names `receive` (a message
+   * that came through a transport) instead of `send` / `ask` in the text.
+   */
+  private _unknown(cls: AnyClass, isReceived: boolean): DeveloperError {
     const { kind } = this._spec;
-    const call = kind === 'command' ? 'commands.send' : 'queries.ask';
+    const bus = kind === 'command' ? 'commands' : 'queries';
+    const call = isReceived
+      ? `${bus}.receive`
+      : kind === 'command'
+        ? 'commands.send'
+        : 'queries.ask';
     const name = typeof cls === 'function' ? cls.name : 'Object';
     const isMessage =
       typeof cls === 'function' &&
@@ -442,15 +450,37 @@ export class CqrsBus {
       {
         kind,
         message: name,
-        hint: this._isMounted
-          ? `${call} takes an instance of a @${this._decorator()}() class that has a handler or a route.`
-          : `The handlers are found when the application starts; ${call} works after lifecycle.start().`,
-        fix: !this._isMounted
-          ? `Send it once the application has started (from a handler, a controller or an @OnReady hook), not at import or in a bootstrap hook.`
-          : isMessage
-            ? `Make the handler of ${name} visible to the container of the application, or route ${name} to the service that handles it.`
-            : `Send an instance of a @${this._decorator()}() class with a handler (new ${kind === 'command' ? 'CreateOrder' : 'GetOrder'}() with its fields set), not a plain object.`,
+        hint: this._hint(call, isReceived),
+        fix: this._fix(name, isReceived, isMessage),
       },
     );
+  }
+
+  /** The hint of the error of `_unknown`. */
+  private _hint(call: string, isReceived: boolean): string {
+    if (!this._isMounted) {
+      return `The handlers are found when the application starts; ${call} works after lifecycle.start().`;
+    }
+    return isReceived
+      ? `${call} takes a @${this._decorator()}() class that has a handler here; a routed class is received by the service that handles it.`
+      : `${call} takes an instance of a @${this._decorator()}() class that has a handler or a route.`;
+  }
+
+  /** The fix of the error of `_unknown`. */
+  private _fix(name: string, isReceived: boolean, isMessage: boolean): string {
+    const { kind } = this._spec;
+    if (!this._isMounted) {
+      return isReceived
+        ? `Take messages from the transport once the application has started (its worker or route starts with the lifecycle), not after it stopped.`
+        : `Send it once the application has started (from a handler, a controller or an @OnReady hook), not at import or in a bootstrap hook.`;
+    }
+    if (isReceived) {
+      return isMessage
+        ? `Make the handler of ${name} visible to the container of the application, or send ${name} to the service that handles it.`
+        : `Receive a @${this._decorator()}() class with a handler here, not a plain class.`;
+    }
+    return isMessage
+      ? `Make the handler of ${name} visible to the container of the application, or route ${name} to the service that handles it.`
+      : `Send an instance of a @${this._decorator()}() class with a handler (new ${kind === 'command' ? 'CreateOrder' : 'GetOrder'}() with its fields set), not a plain object.`;
   }
 }
