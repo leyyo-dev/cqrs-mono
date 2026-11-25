@@ -9,7 +9,7 @@ to do, which may change state and returns at most one value; a query only reads 
 answer. Each class has exactly one handler, which the container creates like a service. Event
 sourcing stays leyyo/common-mono's todo [15].
 Sagas (a business process over several services, one command per step, with compensating
-commands) live in leyyo/saga-mono (`@leyyo/saga`, 2026-11-18): each step is sent with
+commands) live in leyyo/flow-mono (`@leyyo/flow-saga`, 2026-11-18; moved from leyyo/saga-mono on 2026-11-25): each step is sent with
 `commands.send`, so it may be routed through a transport of this repository.
 
 The base package was `@leyyo/app-cqrs` of leyyo/app-mono (2026-11-13). It moved here on
