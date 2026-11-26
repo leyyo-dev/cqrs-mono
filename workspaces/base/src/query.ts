@@ -36,6 +36,9 @@ export interface QueryExecutor<Q extends QueryDto<unknown>> {
   execute(query: Q, received?: CqrsReceived): Promise<QueryResultOf<Q>> | QueryResultOf<Q>;
 }
 
+/** A query class, as `route` takes it. */
+type QueryClass = abstract new () => QueryDto<unknown>;
+
 /** The queries of the process: `await queries.ask(getOrder)`. */
 export interface QueryPool {
   /**
@@ -43,10 +46,11 @@ export interface QueryPool {
    * of a local handler: `queries.route(GetOrder, cqrsHttp('orders'))`. Only a transport that
    * brings an answer back carries queries (HTTP does, a queue does not). Call it before the
    * application starts; a handler here as well fails the start (`leyyo.cqrs.routed-and-handled`).
+   * A list routes each of its classes.
    * @throws {DeveloperError} `leyyo.cqrs.not-a-message`, `leyyo.cqrs.duplicate-route`,
    * `leyyo.cqrs.transport-kind` for a transport without answers.
    */
-  route(query: abstract new () => QueryDto<unknown>, transport: CqrsTransport): void;
+  route(query: QueryClass | readonly QueryClass[], transport: CqrsTransport): void;
   /**
    * Asks a query of its one handler and resolves with its answer; a routed query goes to its
    * transport and resolves with the answer that comes back. The query is validated first
@@ -133,8 +137,11 @@ class QueryPoolImpl implements QueryPool {
     level: 'debug',
   });
 
-  route(query: abstract new () => QueryDto<unknown>, transport: CqrsTransport): void {
-    this.bus.route(query, transport);
+  route(query: QueryClass | readonly QueryClass[], transport: CqrsTransport): void {
+    const list = Array.isArray(query) ? (query as readonly QueryClass[]) : [query as QueryClass];
+    for (const one of list) {
+      this.bus.route(one, transport);
+    }
   }
 
   async ask<R>(query: QueryDto<R>): Promise<R> {

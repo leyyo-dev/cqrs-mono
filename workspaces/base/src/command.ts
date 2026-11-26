@@ -64,6 +64,9 @@ export interface CommandOptions {
   readonly transaction?: CommandTransaction;
 }
 
+/** A command class, as `route` takes it. */
+type CommandClass = abstract new () => CommandDto<unknown>;
+
 /** The commands of the process: `await commands.send(createOrder)`. */
 export interface CommandPool {
   /** Sets how the transactional handlers run; call it before the application starts. */
@@ -72,11 +75,12 @@ export interface CommandPool {
    * Sends the commands of a class through a transport to the service that handles them, instead
    * of a local handler: `commands.route(CreateOrder, cqrsQueue('orders.create-order'))`. Call it
    * before the application starts; the class then needs no handler here, and one here fails the
-   * start (`leyyo.cqrs.routed-and-handled`).
+   * start (`leyyo.cqrs.routed-and-handled`). A list routes each of its classes:
+   * `commands.route([CreateOrder, CancelOrder], cqrsHttp('orders'))`.
    * @throws {DeveloperError} `leyyo.cqrs.not-a-message` for a class without `@Command()`,
    * `leyyo.cqrs.duplicate-route` for a class routed twice.
    */
-  route(command: abstract new () => CommandDto<unknown>, transport: CqrsTransport): void;
+  route(command: CommandClass | readonly CommandClass[], transport: CqrsTransport): void;
   /**
    * Sends a command to its one handler and resolves with what it returns; a routed command goes
    * to its transport, which resolves with what comes back (the handler's result over HTTP, the
@@ -173,8 +177,13 @@ class CommandPoolImpl implements CommandPool {
     this.bus.useTransaction(options.transaction);
   }
 
-  route(command: abstract new () => CommandDto<unknown>, transport: CqrsTransport): void {
-    this.bus.route(command, transport);
+  route(command: CommandClass | readonly CommandClass[], transport: CqrsTransport): void {
+    const list = Array.isArray(command)
+      ? (command as readonly CommandClass[])
+      : [command as CommandClass];
+    for (const one of list) {
+      this.bus.route(one, transport);
+    }
   }
 
   async send<R>(command: CommandDto<R>): Promise<R> {

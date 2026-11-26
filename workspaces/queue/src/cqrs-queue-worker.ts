@@ -1,7 +1,8 @@
 import { ForbiddenError, Input, Output, type AnyClass, type HandlerContext } from '@leyyo/core';
 import { commands, type CommandDto } from '@leyyo/cqrs';
 import { OnJob, QUEUE_JOB, Worker } from '@leyyo/queue';
-import { cqrsQueueOptionsOf, type CqrsQueueTarget } from './cqrs-queue.ts';
+import { cqrsQueueOptionsOf, REPLY_TO, type CqrsQueueTarget } from './cqrs-queue.ts';
+import { cqrsReplies } from './cqrs-queue-replies.ts';
 
 /** One job of a queue of commands, as `authorize` sees it. */
 export interface CqrsQueueCall {
@@ -54,7 +55,10 @@ export interface CqrsQueueWorkerOptions {
  * `dataVersion` reaches the handler (`execute(command, { dataVersion })`). With
  * `options.authorize`, it decides first (`false` is `ForbiddenError`); without it the publishers
  * of the queue are trusted. Data that does not pass the field rules fails the job at once; an
- * error of the handler is a failed try, tried again as the queue says.
+ * error of the handler is a failed try, tried again as the queue says. A job with a reply queue
+ * (`reply` of `cqrsQueue`) is answered there: the result, or a refusal (a 4xx error, a
+ * `DeveloperError`), which ends the job without another try; a runtime failure is tried again and
+ * answered only when a try succeeds or refuses.
  * ```ts
  * cqrsQueueWorker(CreateOrder, 'orders.create-order', { concurrency: 5 });
  * ```
@@ -95,7 +99,15 @@ export function cqrsQueueWorker(
           throw new ForbiddenError({ command: handled.name, queue: job.queue, jobId: job.id });
         }
       }
-      await commands.receive(handled, data, { dataVersion: job.dataVersion });
+      const replyTo = job.headers[REPLY_TO];
+      if (replyTo === undefined) {
+        await commands.receive(handled, data, { dataVersion: job.dataVersion });
+        return;
+      }
+      await cqrsReplies.run(
+        { queue: replyTo, connection, jobId: job.id, command: handled.name },
+        () => commands.receive(handled, data, { dataVersion: job.dataVersion }),
+      );
     }
   }
 

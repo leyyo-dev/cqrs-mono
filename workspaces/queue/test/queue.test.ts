@@ -1,6 +1,13 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { asl, DeveloperError, Field, logger, ValidationError } from '@leyyo/core';
+import {
+  asl,
+  DeveloperError,
+  Field,
+  logger,
+  ServiceUnavailableError,
+  ValidationError,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   Command,
@@ -15,7 +22,13 @@ import {
 } from '@leyyo/cqrs';
 import { queues, workers } from '@leyyo/queue';
 import { QueueMemory } from '@leyyo/queue/testing';
-import { cqrsQueue, cqrsQueueWorker, type CqrsQueueCall } from '@leyyo/cqrs-queue';
+import {
+  cqrsQueue,
+  cqrsQueueReplies,
+  cqrsQueueWorker,
+  type CqrsQueueCall,
+  type CqrsQueueReply,
+} from '@leyyo/cqrs-queue';
 
 /** A connected memory queue. */
 async function open(name?: string): Promise<QueueMemory> {
@@ -23,6 +36,9 @@ async function open(name?: string): Promise<QueueMemory> {
   await queue.connect();
   return queue;
 }
+
+/** How many tries of a 7-line order fail at runtime first. */
+const flaky = { left: 0 };
 
 /** What the handlers of the receiving side saw. */
 const seen: {
@@ -56,6 +72,9 @@ class CreateOrderHandler implements CommandExecutor<InstanceType<typeof Handled>
   execute(command: InstanceType<typeof Handled>, received?: CqrsReceived): string {
     if (command.lines > 9) {
       throw new DeveloperError('test.cqrs.too-many-lines');
+    }
+    if (command.lines === 7 && flaky.left-- > 0) {
+      throw new ServiceUnavailableError('orders busy');
     }
     seen.push({
       command,
@@ -258,6 +277,50 @@ describe('commands through a queue', () => {
     const call = { name: 'CreateOrder', isQuery: false } as Parameters<typeof reserved.send>[1];
     const error = await testTool.rejectionOf(reserved.send({ customerId: 'c7', lines: 1 }, call));
     testMatch.like(error, { code: 'leyyo.queue.reserved-header' });
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t59] with a reply queue the result of the handler comes back, named by the job id', async () => {
+    await open();
+    const replies: CqrsQueueReply[] = [];
+    commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
+    const worker = cqrsQueueWorker(Handled, 'orders.create-order');
+    const replyWorker = cqrsQueueReplies('orders.replies', (reply) => {
+      replies.push(reply);
+    });
+    assert.equal(replyWorker.name, 'OrdersRepliesReplyWorker');
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+    await lifecycle.start();
+    await workers.mount({ workers: [worker, replyWorker] });
+    const id = await commands.send(Object.assign(new Sent(), { customerId: 'c3', lines: 2 }));
+    await testTool.settle(50);
+    assert.deepEqual(replies, [{ jobId: id, command: 'CreateOrder', result: 'o-c3' }]);
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t60] a refusal is answered and not tried again; a runtime failure is tried, then answered', async () => {
+    const queue = await open();
+    const replies: CqrsQueueReply[] = [];
+    commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
+    const worker = cqrsQueueWorker(Handled, 'orders.create-order');
+    const replyWorker = cqrsQueueReplies('orders.replies', (reply) => {
+      replies.push(reply);
+    });
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+    await lifecycle.start();
+    await workers.mount({ workers: [worker, replyWorker] });
+    const refused = await commands.send(Object.assign(new Sent(), { customerId: 'c4', lines: 12 }));
+    flaky.left = 1;
+    const busy = await commands.send(Object.assign(new Sent(), { customerId: 'c5', lines: 7 }));
+    await testTool.settle(80);
+    const byJob = new Map(replies.map((r) => [r.jobId, r]));
+    testMatch.like(byJob.get(refused), {
+      command: 'CreateOrder',
+      error: { name: 'leyyo.core.DeveloperError' },
+    });
+    testMatch.like(await queue.findJob('orders.create-order', refused), { state: 'completed' });
+    assert.deepEqual(byJob.get(busy)?.result, 'o-c5');
+    assert.equal(replies.length, 2);
     await lifecycle.stop();
   });
 });

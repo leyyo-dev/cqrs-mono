@@ -215,4 +215,32 @@ describe('routes', () => {
     });
     await lifecycle.stop();
   });
+
+  test('[cqrs-t58] route takes a list: each class goes to the transport, a class twice is refused', () => {
+    @Command()
+    class OpenTicket extends CommandDto<string> {
+      @Field('string') title!: string;
+    }
+    @Command()
+    class CloseTicket extends CommandDto {
+      @Field('string') id!: string;
+    }
+    @Query()
+    class FindTicket extends QueryDto<string> {
+      @Field('string') id!: string;
+    }
+    const transport = new FakeTransport(true, () => Promise.resolve(null));
+    commands.route([OpenTicket, CloseTicket], transport);
+    queries.route([FindTicket], transport);
+    assert.deepEqual(
+      [commands.isRouted(OpenTicket), commands.isRouted(CloseTicket), queries.isRouted(FindTicket)],
+      [true, true, true],
+    );
+    assert.throws(
+      () => {
+        commands.route([CloseTicket], transport);
+      },
+      (e: unknown) => (e as DeveloperError).code === 'leyyo.cqrs.duplicate-route',
+    );
+  });
 });

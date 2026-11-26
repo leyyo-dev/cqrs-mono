@@ -68,6 +68,31 @@ const jobId = await commands.send(Object.assign(new ShipOrder(), { orderId }));
 - The job keeps the correlation id of the call (the job runs in an `event` context with it).
 - Queries cannot go through a queue (`leyyo.cqrs.transport-kind`): no answer comes back.
 
+## Replies
+
+```ts
+import { cqrsQueue, cqrsQueueReplies } from '@leyyo/cqrs-queue';
+
+commands.route(ChargeCard, cqrsQueue({ queue: 'payments.charge-card', reply: 'payments.replies' }));
+cqrsQueueReplies('payments.replies', (reply) =>
+  sagas.signal('leyyo.cqrs.reply', reply.jobId, reply),
+);
+
+const jobId = await commands.send(charge); // the reply names this job id
+```
+
+- A route with `reply` adds the header `Reply-To` to its jobs. The worker of the other service
+  answers on that queue with `{ jobId, command, result }`, or with `{ jobId, command, error: {
+name, message, params } }` for a refusal (a 4xx error but 408 and 429, a `DeveloperError`),
+  which ends the job without another try. A runtime failure is tried again as the queue says and
+  answered only when a try succeeds or refuses: a job that fails for good sends no reply, so the
+  sender waits with a timeout (`waitFor.timeoutMs` of a saga step).
+- `cqrsQueueReplies(queue, handle, { connection?, concurrency? })` makes the `@Worker` that takes
+  the replies in the sending service, on whichever of its pods; nothing waits in memory, so a
+  reply survives a pod that stops. An error of `handle` fails the try, tried again as the queue
+  says.
+- The worker answers on its own connection: both services share the queue system.
+
 ## Handling
 
 ```ts
@@ -123,4 +148,5 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
 
 The tests run on the memory queue of `@leyyo/queue/testing`, and against pg-boss on
 `my-postgres` when `QUEUE_PGBOSS_HOST` (or `SQL_POSTGRES_HOST`) is set, with
-`QUEUE_PGBOSS_PASSWORD`.
+`QUEUE_PGBOSS_PASSWORD`, against BullMQ on `my-redis` when `QUEUE_BULLMQ_URL` is set, and against
+SQS on `my-elasticmq` when `QUEUE_AWS_ENDPOINT` is set.

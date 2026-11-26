@@ -22,10 +22,22 @@ export interface CqrsQueueOptions {
   readonly connection?: string;
   /** The options of every job added. */
   readonly job?: CqrsJobOptions;
+  /**
+   * The queue the worker answers on (request and reply over the queue): it adds a job there with
+   * the result of the handler, or its refusal, named by the id of this job (`CqrsQueueReply`);
+   * `cqrsQueueReplies` takes them in the sending service. Without it the result goes nowhere.
+   */
+  readonly reply?: string;
 }
 
 /** A queue by name or policy, or the queue with its connection and job options. */
 export type CqrsQueueTarget = MessagingTarget | CqrsQueueOptions;
+
+/**
+ * The header that names the queue of the reply.
+ * @internal
+ */
+export const REPLY_TO = 'Reply-To';
 
 /** The options of a target; a policy has `target`, never `queue`. */
 const optionsOf = (target: CqrsQueueTarget): CqrsQueueOptions =>
@@ -44,9 +56,14 @@ class CqrsQueueTransport implements CqrsTransport {
   }
 
   async send(message: object): Promise<unknown> {
-    const { queue, connection, job } = this._options;
+    const { queue, connection, job, reply } = this._options;
     const data = this._dataOf(message);
-    return queues.get(connection).add(queue, { ...job, data });
+    const headers = reply === undefined ? job?.headers : { ...job?.headers, [REPLY_TO]: reply };
+    return queues.get(connection).add(queue, {
+      ...job,
+      data,
+      ...(headers === undefined ? {} : { headers }),
+    });
   }
 
   /**
@@ -81,7 +98,8 @@ class CqrsQueueTransport implements CqrsTransport {
  * its fields as JSON, on the `main` connection (or `{ queue, connection, job }`, `job.headers` for
  * own headers of every job, e.g. the sender's name for `authorize`). `commands.send`
  * then resolves with the id of the job, once it is added; the handler runs later, in the service
- * whose `cqrsQueueWorker` takes the queue, and its result goes nowhere. The job keeps the
+ * whose `cqrsQueueWorker` takes the queue, and its result goes nowhere, or, with `reply`, to the
+ * reply queue, named by that job id (`cqrsQueueReplies`). The job keeps the
  * correlation id of the call. Queries cannot be routed to it (`leyyo.cqrs.transport-kind`): no
  * answer comes back.
  */

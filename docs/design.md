@@ -36,7 +36,19 @@ transport)`); the sender's code does not change.
   its handler.
 - Queries are routed the same way as commands; only a transport that brings an answer back
   carries them (`canCarryQueries`): HTTP does, a queue does not (`leyyo.cqrs.transport-kind`).
-- Through a queue, `send` answers the id of the job; over HTTP, what the handler returned.
+- Through a queue, `send` answers the id of the job; over HTTP, what the handler returned. The
+  types do not tell them apart (the user, 2026-11-26): a class keeps the result of its handler in
+  `CommandDto<R>`, and the route decides; the documentation says it.
+- Request and reply over a queue (the user, 2026-11-26): a route with `reply` adds the header
+  `Reply-To` to its jobs; the worker answers on that queue with the result or a refusal (a 4xx
+  error, a `DeveloperError`), named by the job id, and a refusal ends the job without another try;
+  a runtime failure is tried again and answered only when a try succeeds or refuses.
+  `cqrsQueueReplies(queue, handle)` takes the replies in the sending service, on any of its pods,
+  so a reply survives a pod that stops; nothing waits in memory. A saga waits for one with
+  `waitFor` (`sagas.signal('leyyo.cqrs.reply', reply.jobId, reply)`).
+- `route` takes a list of classes (the user, 2026-11-26): `commands.route([CreateOrder,
+CancelOrder], transport)`; a whole contracts package is not routed at once, so what leaves a
+  service stays visible in its code.
 - The receiving side never runs a handler itself: `commands.receive(Class, data)` runs it through
   the bus, so validation, the transaction, the log line, the metrics and the span are the same as
   for a local call.

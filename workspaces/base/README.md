@@ -127,10 +127,10 @@ to the transport instead of a local handler:
 import { commands, queries } from '@leyyo/cqrs';
 import { cqrsQueue } from '@leyyo/cqrs-queue';
 import { cqrsHttp } from '@leyyo/cqrs-http';
-import { CreateOrder, GetOrder, ShipOrder } from '@leyyo/orders-contracts';
+import { CancelOrder, CreateOrder, GetOrder, ShipOrder } from '@leyyo/orders-contracts';
 
 commands.route(ShipOrder, cqrsQueue('orders.ship-order')); // send answers the id of the job
-commands.route(CreateOrder, cqrsHttp('orders')); // send answers what the handler returned
+commands.route([CreateOrder, CancelOrder], cqrsHttp('orders')); // a list: each class
 queries.route(GetOrder, cqrsHttp('orders'));
 ```
 

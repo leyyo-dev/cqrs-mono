@@ -258,20 +258,38 @@ queues stopped.
 
 **cqrs-u10**
 
-## Waiting for a queued command's result (planned, todo [1])
+## The result of a queued command: a reply queue (2026-11-26)
 
-**Situation.** A command through a queue answers only the id of its job, while its class declares
-the handler's result. A sender that needs the result has to use HTTP today.
+**Situation.** A command through a queue answers only the id of its job, while the sender needs
+the handler's result (the id of a payment), and a pod that waits for it in memory may stop before
+it comes.
 
-**What is planned.** Request and reply over the queue, if a service needs it, and a decision on
-whether a route should check in the types that a queued command returns nothing. Also open in the
-same item: running the queue transport against BullMQ (`my-redis`) and SQS, and whether `route`
-takes a list or the classes of a whole contracts package.
+**What Leyyo offers.** `cqrsQueue({ queue, reply: 'payments.replies' })`: the worker of the other
+service answers on the reply queue with the result or the refusal, named by the job id that
+`commands.send` answered; `cqrsQueueReplies('payments.replies', handle)` hands each reply to the
+sending service on whichever pod takes it. A refusal is answered once and not tried again; a
+runtime failure is tried again first. The same round trip runs on the memory queue, BullMQ
+(`my-redis`) and SQS (`my-elasticmq`).
 
-**In NestJS.** `@MessagePattern` with `ClientProxy.send` gives request/reply over a transport
-today; here NestJS is ahead.
+**In NestJS.** `@MessagePattern` with `ClientProxy.send` waits in memory over a transport; a reply
+of a pod that stopped is lost.
 
-**cqrs-u11**
+**What it brings.** Results of queued commands that survive restarts, and sagas that wait for them.
+
+**cqrs-u11** cqrs-t59, cqrs-t60, cqrs-t64, cqrs-t65
+
+## Routing every class of a contract in one call (2026-11-26)
+
+**Situation.** A service sends ten commands of another service's contracts and routes each one
+with the same transport.
+
+**What Leyyo offers.** `commands.route([CreateOrder, CancelOrder, ShipOrder], cqrsHttp('orders'))`
+and `queries.route([...], transport)`: one call per transport, each class checked and refused
+twice as before.
+
+**What it brings.** Short setup, with what leaves the service still named in its code.
+
+**cqrs-u62** cqrs-t58
 
 ## At parity with NestJS
 
