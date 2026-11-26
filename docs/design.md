@@ -44,11 +44,12 @@ transport)`); the sender's code does not change.
   error, a `DeveloperError`), named by the job id, and a refusal ends the job without another try;
   a runtime failure is tried again and answered only when a try succeeds or refuses.
   `cqrsQueueReplies(queue, handle)` takes the replies in the sending service, on any of its pods,
-  so a reply survives a pod that stops; nothing waits in memory. A saga waits for one with
-  `waitFor` (`sagas.signal('leyyo.cqrs.reply', reply.jobId, reply)`).
-- `route` takes a list of classes (the user, 2026-11-26): `commands.route([CreateOrder,
-CancelOrder], transport)`; a whole contracts package is not routed at once, so what leaves a
-  service stays visible in its code.
+  so a reply survives a pod that stops; nothing waits in memory. A step of a `@leyyo/flow-saga`
+  saga waits for one with `awaitReply`, and the handler hands it on with `sagas.reply(reply)`. The
+  `params` of a refusal leave out the error's own `$` fields (its status).
+- `route` takes a list of classes (the user, 2026-11-26), e.g. `commands.route([A, B], transport)`;
+  every class is checked before any is routed, and a whole contracts package is not routed at
+  once, so what leaves a service stays visible in its code.
 - The receiving side never runs a handler itself: `commands.receive(Class, data)` runs it through
   the bus, so validation, the transaction, the log line, the metrics and the span are the same as
   for a local call.

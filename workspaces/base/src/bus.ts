@@ -130,6 +130,31 @@ export class CqrsBus {
    * `leyyo.cqrs.transport-kind`.
    */
   route(message: AnyClass, transport: CqrsTransport): void {
+    this.routeAll([message], transport);
+  }
+
+  /**
+   * Routes every class of a list, all or none: each is checked first, a class given twice too.
+   * @throws {DeveloperError} `leyyo.cqrs.not-a-message`, `leyyo.cqrs.duplicate-route`,
+   * `leyyo.cqrs.transport-kind`.
+   */
+  routeAll(messages: readonly AnyClass[], transport: CqrsTransport): void {
+    const seen = new Map<AnyClass, CqrsTransport>();
+    for (const message of messages) {
+      this._check(message, transport, seen.get(message) ?? this._transports.get(message));
+      seen.set(message, transport);
+    }
+    for (const message of messages) {
+      this._transports.set(message, transport);
+    }
+  }
+
+  /** Refuses a class that is no message, a query on a transport without answers, a second route. */
+  private _check(
+    message: AnyClass,
+    transport: CqrsTransport,
+    other: CqrsTransport | undefined,
+  ): void {
     const { kind } = this._spec;
     const decorator = this._decorator();
     if (registry.decoratorsOf(message, { def: this._spec.messageDef() }).length === 0) {
@@ -156,7 +181,6 @@ export class CqrsBus {
         },
       );
     }
-    const other = this._transports.get(message);
     if (other !== undefined) {
       throw new DeveloperError(
         'leyyo.cqrs.duplicate-route',
@@ -170,7 +194,6 @@ export class CqrsBus {
         },
       );
     }
-    this._transports.set(message, transport);
   }
 
   /** The transaction of the transactional command handlers. */

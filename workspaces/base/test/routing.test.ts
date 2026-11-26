@@ -242,5 +242,23 @@ describe('routes', () => {
       },
       (e: unknown) => (e as DeveloperError).code === 'leyyo.cqrs.duplicate-route',
     );
+    @Command()
+    class ReopenTicket extends CommandDto {
+      @Field('string') id!: string;
+    }
+    // All or none: a wrong class in the list routes none of the others.
+    assert.throws(
+      () => {
+        commands.route([ReopenTicket, CloseTicket], transport);
+      },
+      (e: unknown) => (e as DeveloperError).code === 'leyyo.cqrs.duplicate-route',
+    );
+    assert.equal(commands.isRouted(ReopenTicket), false);
+    assert.throws(
+      () => {
+        commands.route([ReopenTicket, ReopenTicket], transport);
+      },
+      (e: unknown) => (e as DeveloperError).code === 'leyyo.cqrs.duplicate-route',
+    );
   });
 });

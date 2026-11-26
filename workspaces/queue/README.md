@@ -74,16 +74,16 @@ const jobId = await commands.send(Object.assign(new ShipOrder(), { orderId }));
 import { cqrsQueue, cqrsQueueReplies } from '@leyyo/cqrs-queue';
 
 commands.route(ChargeCard, cqrsQueue({ queue: 'payments.charge-card', reply: 'payments.replies' }));
-cqrsQueueReplies('payments.replies', (reply) =>
-  sagas.signal('leyyo.cqrs.reply', reply.jobId, reply),
-);
+// A step of a @leyyo/flow-saga saga with `awaitReply` waits for it:
+cqrsQueueReplies('payments.replies', (reply) => sagas.reply(reply));
 
 const jobId = await commands.send(charge); // the reply names this job id
 ```
 
 - A route with `reply` adds the header `Reply-To` to its jobs. The worker of the other service
-  answers on that queue with `{ jobId, command, result }`, or with `{ jobId, command, error: {
-name, message, params } }` for a refusal (a 4xx error but 408 and 429, a `DeveloperError`),
+  answers on that queue with `{ jobId, command, result }`, or, for a refusal (a 4xx error but
+  408 and 429, a `DeveloperError`), with `{ jobId, command, error }`, whose `error` holds the
+  `name`, `message` and `params` (without the error's own `$` fields) of the refusal,
   which ends the job without another try. A runtime failure is tried again as the queue says and
   answered only when a try succeeds or refuses: a job that fails for good sends no reply, so the
   sender waits with a timeout (`waitFor.timeoutMs` of a saga step).

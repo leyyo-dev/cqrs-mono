@@ -17,7 +17,7 @@ export interface CqrsQueueReply {
   readonly command: string;
   /** What the handler returned, as JSON; missing on a refusal. */
   readonly result?: unknown;
-  /** The refusal of the handler: the FQN of its class, its message, its params. */
+  /** The refusal of the handler: the FQN of its class, its message, its params (no `$` fields). */
   readonly error?: {
     readonly name: string;
     readonly message: string;
@@ -61,7 +61,12 @@ class CqrsReplies {
         error: {
           name: getFqn(error.constructor) ?? error.name,
           message: error.message,
-          params: this._json(error.params) as Record<string, unknown>,
+          // The error's own `$` fields (its status) stay inside the service.
+          params: this._json(
+            Object.fromEntries(
+              Object.entries(error.params).filter(([key]) => !key.startsWith('$')),
+            ),
+          ) as Record<string, unknown>,
         },
       };
     }
@@ -100,10 +105,10 @@ export const cqrsReplies = new CqrsReplies();
 /**
  * The worker of a reply queue, in the service that sent the commands: every reply (the result of
  * a command sent with `reply` of `cqrsQueue`, or its refusal) goes to `handle`, on whichever pod
- * takes it; a reply waits in the queue while no pod runs. A `@leyyo/flow-saga` run waiting for it
- * goes on with `sagas.signal('leyyo.cqrs.reply', reply.jobId, reply)`.
+ * takes it; a reply waits in the queue while no pod runs. A step of a `@leyyo/flow-saga` saga with
+ * `awaitReply` waits for it:
  * ```ts
- * cqrsQueueReplies('payments.replies', (reply) => sagas.signal('leyyo.cqrs.reply', reply.jobId, reply));
+ * cqrsQueueReplies('payments.replies', (reply) => sagas.reply(reply));
  * ```
  * Call it at import, like `cqrsQueueWorker`; it answers the `@Worker` class it makes.
  */

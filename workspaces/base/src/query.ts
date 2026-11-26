@@ -139,9 +139,8 @@ class QueryPoolImpl implements QueryPool {
 
   route(query: QueryClass | readonly QueryClass[], transport: CqrsTransport): void {
     const list = Array.isArray(query) ? (query as readonly QueryClass[]) : [query as QueryClass];
-    for (const one of list) {
-      this.bus.route(one, transport);
-    }
+    // Every class is checked first, so a wrong one routes none of the list.
+    this.bus.routeAll(list, transport);
   }
 
   async ask<R>(query: QueryDto<R>): Promise<R> {

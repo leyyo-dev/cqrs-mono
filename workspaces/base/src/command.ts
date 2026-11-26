@@ -181,9 +181,8 @@ class CommandPoolImpl implements CommandPool {
     const list = Array.isArray(command)
       ? (command as readonly CommandClass[])
       : [command as CommandClass];
-    for (const one of list) {
-      this.bus.route(one, transport);
-    }
+    // Every class is checked first, so a wrong one routes none of the list.
+    this.bus.routeAll(list, transport);
   }
 
   async send<R>(command: CommandDto<R>): Promise<R> {

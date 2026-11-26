@@ -318,6 +318,10 @@ describe('commands through a queue', () => {
       command: 'CreateOrder',
       error: { name: 'leyyo.core.DeveloperError' },
     });
+    assert.equal(
+      Object.keys(byJob.get(refused)?.error?.params ?? {}).some((k) => k.startsWith('$')),
+      false,
+    );
     testMatch.like(await queue.findJob('orders.create-order', refused), { state: 'completed' });
     assert.deepEqual(byJob.get(busy)?.result, 'o-c5');
     assert.equal(replies.length, 2);
