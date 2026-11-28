@@ -14,13 +14,13 @@ const key = (field: string): string | undefined => pgboss[field] ?? postgres[fie
 
 const host = key('host');
 
-// The server of `my-postgres`; the password only from QUEUE_PGBOSS_PASSWORD, like a secret.
+// The server of `ly-postgres`; the password only from QUEUE_PGBOSS_PASSWORD, like a secret.
 const server: SqlPostgresOptions | undefined =
   host === undefined
     ? undefined
     : {
         host,
-        port: Number(key('port') ?? '5432'),
+        port: Number(key('port') ?? '35432'),
         database: key('database') ?? 'postgres',
         user: key('user') ?? 'postgres',
         password: pgboss['password'],
@@ -63,7 +63,7 @@ afterAll(async () => {
   await database.close();
 });
 
-// Against `my-postgres` when QUEUE_PGBOSS_HOST (or SQL_POSTGRES_HOST) is set; skipped otherwise.
+// Against `ly-postgres` when QUEUE_PGBOSS_HOST (or SQL_POSTGRES_HOST) is set; skipped otherwise.
 describe.skipIf(server === undefined)('pg-boss', () => {
   test('[cqrs-t47] a routed command reaches the handler of the other side through pg-boss', async () => {
     const queue = QueuePgboss.create()

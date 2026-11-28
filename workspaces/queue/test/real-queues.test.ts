@@ -12,8 +12,8 @@ import {
   type CqrsQueueReply,
 } from '@leyyo/cqrs-queue';
 
-// The same round trip on real queue servers: a command through BullMQ (`my-redis`) or SQS
-// (`my-elasticmq`), its handler on the other side, and its result back on a reply queue.
+// The same round trip on real queue servers: a command through BullMQ (`ly-redis`) or SQS
+// (`ly-elasticmq`), its handler on the other side, and its result back on a reply queue.
 const bullmqUrl = testTool.envOf('QUEUE_BULLMQ')['url'];
 const sqsEndpoint = testTool.envOf('QUEUE_AWS')['endpoint'];
 const prefix = `c${String(process.pid)}x${String(Date.now())}`;

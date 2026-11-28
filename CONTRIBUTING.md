@@ -50,7 +50,7 @@ line, the metrics and the span of the base apply on both sides. A new transport 
   (`lifecycle`), the errors a call throws or rejects with, `settle` and `envOf` for the server keys.
 - A transport is tested with both sides in one process: two copies of a contract class, one
   routed and one handled (a class is never both). `cqrs-queue` runs on the memory queue of
-  `@leyyo/queue/testing`, and against pg-boss on `my-postgres` when `QUEUE_PGBOSS_HOST` (or
+  `@leyyo/queue/testing`, and against pg-boss on `ly-postgres` when `QUEUE_PGBOSS_HOST` (or
   `SQL_POSTGRES_HOST`) and `QUEUE_PGBOSS_PASSWORD` are set; `cqrs-http` on `MemoryHttpProvider`
   and `MemoryHttpClientProvider`.
 

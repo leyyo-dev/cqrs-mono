@@ -152,6 +152,6 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
 ## Tests
 
 The tests run on the memory queue of `@leyyo/queue/testing`, and against pg-boss on
-`my-postgres` when `QUEUE_PGBOSS_HOST` (or `SQL_POSTGRES_HOST`) is set, with
-`QUEUE_PGBOSS_PASSWORD`, against BullMQ on `my-redis` when `QUEUE_BULLMQ_URL` is set, and against
-SQS on `my-elasticmq` when `QUEUE_AWS_ENDPOINT` is set.
+`ly-postgres` when `QUEUE_PGBOSS_HOST` (or `SQL_POSTGRES_HOST`) is set, with
+`QUEUE_PGBOSS_PASSWORD`, against BullMQ on `ly-redis` when `QUEUE_BULLMQ_URL` is set, and against
+SQS on `ly-elasticmq` when `QUEUE_AWS_ENDPOINT` is set.

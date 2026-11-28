@@ -269,7 +269,7 @@ service answers on the reply queue with the result or the refusal, named by the 
 `commands.send` answered; `cqrsQueueReplies('payments.replies', handle)` hands each reply to the
 sending service on whichever pod takes it. A refusal is answered once and not tried again; a
 runtime failure is tried again first. The same round trip runs on the memory queue, BullMQ
-(`my-redis`) and SQS (`my-elasticmq`).
+(`ly-redis`) and SQS (`ly-elasticmq`).
 
 **In NestJS.** `@MessagePattern` with `ClientProxy.send` waits in memory over a transport; a reply
 of a pod that stopped is lost.
