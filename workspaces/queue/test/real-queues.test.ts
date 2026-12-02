@@ -3,7 +3,8 @@ import { Field } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
 import { queues, workers } from '@leyyo/queue';
-import { QueueAws, sqs } from '@leyyo/queue-aws';
+import { QueueAws } from '@leyyo/queue-aws';
+import { sqs } from '@leyyo/queue-aws/sdk';
 import { QueueBullmq } from '@leyyo/queue-bullmq';
 import {
   cqrsQueue,

@@ -181,7 +181,12 @@ beforeAll(async () => {
   );
   httpServer.mount({ controllers: [controller] });
   MemoryHttpClientProvider.create().client({ timeoutMs: 1000 }).handle(serve).attach();
-  new HttpClient({ name: 'orders', baseUrl: 'http://orders.test/orders-api' }).attach();
+  // A service of the same system: it gets the call's context and its errors are revived.
+  new HttpClient({
+    name: 'orders',
+    baseUrl: 'https://orders.test/orders-api',
+    audience: 'internal',
+  }).attach();
   commands.route(SentCreate, cqrsHttp('orders'));
   commands.route(SentOldCreate, cqrsHttp('orders'));
   commands.route(SentCancel, cqrsHttp('orders'));
