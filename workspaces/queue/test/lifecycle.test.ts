@@ -13,7 +13,8 @@ const seen: string[] = [];
 
 @Command()
 class ShipOrder extends CommandDto {
-  @Field('string') orderId!: string;
+  @Field('string')
+  orderId!: string;
 }
 
 @CommandHandler(ShipOrder)

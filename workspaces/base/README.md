@@ -48,7 +48,8 @@ import {
 
 @Command()
 export class CreateOrder extends CommandDto<string> {
-  @Field('string') customerId!: string;
+  @Field('string')
+  customerId!: string;
 }
 
 @CommandHandler(CreateOrder, { transaction: true })
@@ -61,7 +62,8 @@ export class CreateOrderHandler implements CommandExecutor<CreateOrder> {
 
 @Query()
 export class GetOrder extends QueryDto<Order | undefined> {
-  @Field('string') orderId!: string;
+  @Field('string')
+  orderId!: string;
 }
 
 @QueryHandler(GetOrder)

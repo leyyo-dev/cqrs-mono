@@ -44,8 +44,10 @@ interface OrderView {
 const SentCreate = (() => {
   @Command()
   class CreateOrder extends CommandDto<string> {
-    @Field('string') customerId!: string;
-    @Field('leyyo.core.Integer') lines!: number;
+    @Field('string')
+    customerId!: string;
+    @Field('leyyo.core.Integer')
+    lines!: number;
   }
   return CreateOrder;
 })();
@@ -53,7 +55,8 @@ const SentCreate = (() => {
 const SentGet = (() => {
   @Query()
   class GetOrder extends QueryDto<OrderView> {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return GetOrder;
 })();
@@ -62,8 +65,10 @@ const SentGet = (() => {
 const SentOldCreate = (() => {
   @Command()
   class CreateOrder extends CommandDto<string> {
-    @Field('string') customerId!: string;
-    @Field('string') lines!: string;
+    @Field('string')
+    customerId!: string;
+    @Field('string')
+    lines!: string;
   }
   return CreateOrder;
 })();
@@ -71,7 +76,8 @@ const SentOldCreate = (() => {
 const SentCancel = (() => {
   @Command()
   class CancelOrder extends CommandDto {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return CancelOrder;
 })();
@@ -80,8 +86,10 @@ const SentCancel = (() => {
 const HandledCreate = (() => {
   @Command()
   class CreateOrder extends CommandDto<string> {
-    @Field('string') customerId!: string;
-    @Field('leyyo.core.Integer') lines!: number;
+    @Field('string')
+    customerId!: string;
+    @Field('leyyo.core.Integer')
+    lines!: number;
   }
   return CreateOrder;
 })();
@@ -89,7 +97,8 @@ const HandledCreate = (() => {
 const HandledGet = (() => {
   @Query()
   class GetOrder extends QueryDto<OrderView> {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return GetOrder;
 })();
@@ -98,7 +107,8 @@ const HandledGet = (() => {
 const HandledArchive = (() => {
   @Command()
   class ArchiveOrder extends CommandDto {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return ArchiveOrder;
 })();

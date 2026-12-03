@@ -31,7 +31,8 @@ const schema = `cqrs_${String(Date.now())}`;
 const Sent = (() => {
   @Command()
   class ShipOrder extends CommandDto {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return ShipOrder;
 })();
@@ -39,7 +40,8 @@ const Sent = (() => {
 const Handled = (() => {
   @Command()
   class ShipOrder extends CommandDto {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return ShipOrder;
 })();

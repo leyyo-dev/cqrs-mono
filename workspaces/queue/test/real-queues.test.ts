@@ -22,7 +22,8 @@ const prefix = `c${String(process.pid)}x${String(Date.now())}`;
 const Sent = (() => {
   @Command()
   class PackOrder extends CommandDto<string> {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return PackOrder;
 })();
@@ -30,7 +31,8 @@ const Sent = (() => {
 const Handled = (() => {
   @Command()
   class PackOrder extends CommandDto<string> {
-    @Field('string') orderId!: string;
+    @Field('string')
+    orderId!: string;
   }
   return PackOrder;
 })();

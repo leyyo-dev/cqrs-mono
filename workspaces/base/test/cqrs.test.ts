@@ -42,7 +42,8 @@ describe('commands', () => {
     }
     @Command()
     class CreateOrder extends CommandDto<string> {
-      @Field('string') customerId!: string;
+      @Field('string')
+      customerId!: string;
     }
     @CommandHandler(CreateOrder)
     class CreateOrderHandler implements CommandExecutor<CreateOrder> {
@@ -69,7 +70,8 @@ describe('commands', () => {
     const seen: string[] = [];
     @Command()
     class RenameOrder extends CommandDto {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     @CommandHandler(RenameOrder)
     class RenameOrderHandler implements CommandExecutor<RenameOrder> {
@@ -102,7 +104,8 @@ describe('commands', () => {
     });
     @Command()
     class PayOrder extends CommandDto {
-      @Field('boolean') isFailing!: boolean;
+      @Field('boolean')
+      isFailing!: boolean;
     }
     @CommandHandler(PayOrder, { transaction: true })
     class PayOrderHandler implements CommandExecutor<PayOrder> {
@@ -162,7 +165,8 @@ describe('queries', () => {
     }
     @Query()
     class GetOrder extends QueryDto<Order | undefined> {
-      @Field('string') orderId!: string;
+      @Field('string')
+      orderId!: string;
     }
     @QueryHandler(GetOrder)
     class GetOrderHandler implements QueryExecutor<GetOrder> {
@@ -350,7 +354,8 @@ describe('traces', () => {
     });
     @Command()
     class MergeOrders extends CommandDto {
-      @Field('string') into!: string;
+      @Field('string')
+      into!: string;
     }
     @CommandHandler(MergeOrders)
     class MergeOrdersHandler implements CommandExecutor<MergeOrders> {

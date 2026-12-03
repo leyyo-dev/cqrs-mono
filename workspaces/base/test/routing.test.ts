@@ -43,7 +43,8 @@ describe('routes', () => {
   test('[cqrs-t28] a routed command is validated and handed to its transport, without a handler here', async () => {
     @Command()
     class CreateInvoice extends CommandDto<string> {
-      @Field('string') orderId!: string;
+      @Field('string')
+      orderId!: string;
     }
     const transport = new FakeTransport(false, () => Promise.resolve('job-1'));
     commands.route(CreateInvoice, transport);
@@ -117,7 +118,8 @@ describe('routes', () => {
   test('[cqrs-t32] a query goes only through a transport that answers', async () => {
     @Query()
     class CountInvoices extends QueryDto<number> {
-      @Field('string') customerId!: string;
+      @Field('string')
+      customerId!: string;
     }
     const error = (await testTool.rejectionOf(() => {
       queries.route(CountInvoices, new FakeTransport(false, () => Promise.resolve(undefined)));
@@ -136,8 +138,10 @@ describe('routes', () => {
     const seen: unknown[] = [];
     @Command()
     class PayInvoice extends CommandDto<string> {
-      @Field('string') invoiceId!: string;
-      @Field('leyyo.core.Integer') amount!: number;
+      @Field('string')
+      invoiceId!: string;
+      @Field('leyyo.core.Integer')
+      amount!: number;
     }
     @CommandHandler(PayInvoice)
     class PayInvoiceHandler implements CommandExecutor<PayInvoice> {
@@ -148,7 +152,8 @@ describe('routes', () => {
     }
     @Query()
     class FindInvoice extends QueryDto<string> {
-      @Field('string') invoiceId!: string;
+      @Field('string')
+      invoiceId!: string;
     }
     @QueryHandler(FindInvoice)
     class FindInvoiceHandler implements QueryExecutor<FindInvoice> {
@@ -219,15 +224,18 @@ describe('routes', () => {
   test('[cqrs-t58] route takes a list: each class goes to the transport, a class twice is refused', () => {
     @Command()
     class OpenTicket extends CommandDto<string> {
-      @Field('string') title!: string;
+      @Field('string')
+      title!: string;
     }
     @Command()
     class CloseTicket extends CommandDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     @Query()
     class FindTicket extends QueryDto<string> {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     const transport = new FakeTransport(true, () => Promise.resolve(null));
     commands.route([OpenTicket, CloseTicket], transport);
@@ -244,7 +252,8 @@ describe('routes', () => {
     );
     @Command()
     class ReopenTicket extends CommandDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     // All or none: a wrong class in the list routes none of the others.
     assert.throws(
