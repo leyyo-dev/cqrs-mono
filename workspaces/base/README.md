@@ -98,7 +98,7 @@ const order = await queries.ask(Object.assign(new GetOrder(), { orderId: id }));
   `cqrs_commands_total{name, result}`, `cqrs_command_duration_seconds{name}`,
   `cqrs_queries_total{name, result}`, `cqrs_query_duration_seconds{name}`; `result` is `ok`,
   `invalid` (the field rules refused it) or `failed`. Labels hold the class name, never the
-  fields. With a tracer (`@leyyo/app-otel`) every call in a context runs in a span of its own,
+  fields (cqrs-t26). With a tracer (`@leyyo/app-otel`) every call in a context runs in a span of its own,
   `command CreateOrder`, a child of the caller's span.
 
 ## Transactions
@@ -112,7 +112,7 @@ commands.configure({ transaction: (work) => database.transaction(work) });
 ```
 
 The function calls `work` inside a transaction, commits when it resolves and rolls back when it
-rejects. Queries never take part in one.
+rejects. Queries never take part in one (cqrs-t66).
 
 ## Events
 
@@ -161,5 +161,5 @@ The command and query classes of a service are its contract with the services th
 they live in the handling service's `{name}-contracts` package (the leyyo `mon` rule), like its
 gRPC contracts, so both sides import the same class with the same field rules. The handler stays
 in the service; the sending service imports only the class and routes it. Over HTTP a class is
-named by its class name (`/leyyo/cqrs/commands/CreateOrder`), so a name is never reused in one
-service.
+named by its class name (`/leyyo/cqrs/commands/CreateOrder`), so `cqrsHttpReceiver.serve` of
+`@leyyo/cqrs-http` never serves two classes of one name (`leyyo.cqrs.http.duplicate-name`, cqrs-t67).

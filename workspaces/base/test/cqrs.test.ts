@@ -181,6 +181,41 @@ describe('queries', () => {
     await lifecycle.stop();
   });
 
+  test('[cqrs-t66] a query never runs inside the configured transaction', async () => {
+    const steps: string[] = [];
+    commands.configure({
+      transaction: async (work) => {
+        steps.push('begin');
+        const result = await work();
+        steps.push('commit');
+        return result;
+      },
+    });
+    @Command()
+    class ShipOrder extends CommandDto {}
+    @CommandHandler(ShipOrder, { transaction: true })
+    class ShipOrderHandler implements CommandExecutor<ShipOrder> {
+      execute(): void {
+        steps.push('ship');
+      }
+    }
+    @Query()
+    class CountOrders extends QueryDto<number> {}
+    @QueryHandler(CountOrders)
+    class CountOrdersHandler implements QueryExecutor<CountOrders> {
+      execute(): number {
+        steps.push('count');
+        return 3;
+      }
+    }
+    const lifecycle = testTool.lifecycle([ShipOrderHandler, CountOrdersHandler]);
+    await lifecycle.start();
+    assert.equal(await queries.ask(new CountOrders()), 3);
+    await commands.send(new ShipOrder());
+    testMatch.same(steps, ['count', 'begin', 'ship', 'commit']);
+    await lifecycle.stop();
+  });
+
   test('[cqrs-t18] a command is not a query: asking it is a developer error', async () => {
     @Command()
     class CloseOrder extends CommandDto {}

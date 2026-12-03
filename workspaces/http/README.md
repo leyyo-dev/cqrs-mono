@@ -69,7 +69,7 @@ const id = await commands.send(Object.assign(new CreateOrder(), { customerId }))
   422, `ValidationError` with the refused fields as its items; a name the other side does not serve is
   `CqrsMessageNotFoundError` (404). A timeout or a network failure is the client's own error.
 - The client sends the correlation id, the baggage and its token as for any request; a `POST` is
-  never sent twice unless its `retry` says so.
+  never sent twice unless the client's `retry` names `POST` (cqrs-t68).
 
 ## Handling
 
@@ -92,7 +92,7 @@ cqrsHttpReceiver.serve(
   `POST /leyyo/cqrs/commands/{Name}` and `POST /leyyo/cqrs/queries/{Name}` below the context
   path. Its FQN is in Leyyo's scope, so the server lets it under `/leyyo/`.
 - The endpoints run commands that change state, so they are never open: `authorize` is required
-  (`leyyo.cqrs.http.no-authorize` without it). It runs before every call, after the middleware of
+  (`leyyo.cqrs.http.no-authorize` without it; cqrs-t39). It runs before every call, after the middleware of
   the application (`pipeline.use(...)`, e.g. `@Authenticate` of `@leyyo/security`) wrote the
   caller into the context, and sees the kind, the name, the class and its permission; `false`
   answers 403 `ForbiddenError`, a thrown `UnauthorizedError` 401. A service that trusts every

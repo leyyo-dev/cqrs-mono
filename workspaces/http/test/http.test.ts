@@ -141,9 +141,17 @@ class GetOrderHandler implements QueryExecutor<InstanceType<typeof HandledGet>> 
 let memory: MemoryHttpProvider;
 let lifecycle: Lifecycle;
 
+// The paths the clients posted to, and whether the other side answers 503 without serving.
+const posted: string[] = [];
+let isUnavailable = false;
+
 /** An outgoing request of the client as a request of the in-memory server. */
 async function serve(request: HttpClientRequest): Promise<HttpClientReply> {
   const url = new URL(request.url);
+  posted.push(url.pathname);
+  if (isUnavailable) {
+    return { status: 503, headers: {}, body: new Uint8Array() };
+  }
   const text =
     request.body instanceof Uint8Array && request.body.length > 0
       ? new TextDecoder().decode(request.body)
@@ -246,6 +254,29 @@ describe('commands and queries over HTTP', () => {
     assert.ok(error.leaves.length > 0);
   });
 
+  test('[cqrs-t68] a POST is sent once unless the retry of its client names POST', async () => {
+    const path = '/orders-api/leyyo/cqrs/commands/CreateOrder';
+    const message = Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 });
+    new HttpClient({
+      name: 'orders-retry',
+      baseUrl: 'https://orders.test/orders-api',
+      audience: 'internal',
+      retry: { times: 1, methods: ['POST'], delayMs: 1 },
+    }).attach();
+    isUnavailable = true;
+    try {
+      const before = posted.filter((p) => p === path).length;
+      await assert.rejects(commands.send(message));
+      assert.equal(posted.filter((p) => p === path).length, before + 1);
+      await assert.rejects(
+        cqrsHttp('orders-retry').send(message, { name: 'CreateOrder', isQuery: false }),
+      );
+      assert.equal(posted.filter((p) => p === path).length, before + 3);
+    } finally {
+      isUnavailable = false;
+    }
+  });
+
   test('[cqrs-t38] a command the other side does not serve is a CqrsMessageNotFoundError', async () => {
     await assert.rejects(
       commands.send(Object.assign(new SentCancel(), { orderId: 'o1' })),
@@ -345,6 +376,15 @@ describe('protection of the receiving side', () => {
       testTool.codeOf(() => cqrsHttpReceiver.serve({ queries: [HandledCreate] }, { authorize })),
       'leyyo.cqrs.http.not-a-message',
     );
+  });
+
+  test('[cqrs-t67] two classes of one name are never served: the path names a class by its name', () => {
+    // SentCreate is another class named CreateOrder, as HandledCreate that is served already.
+    assert.equal(
+      testTool.codeOf(() => cqrsHttpReceiver.serve({ commands: [SentCreate] }, { authorize })),
+      'leyyo.cqrs.http.duplicate-name',
+    );
+    assert.doesNotThrow(() => cqrsHttpReceiver.serve({ commands: [HandledCreate] }, { authorize }));
   });
 
   test('[cqrs-t44] the start fails when a served class has no local handler', () => {
