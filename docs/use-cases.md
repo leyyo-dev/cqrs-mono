@@ -26,7 +26,8 @@ commands.configure({ transaction: (work) => database.transaction(work) });
 
 @Command()
 export class CreateOrder extends CommandDto<string> {
-  @Field('string') customerId!: string;
+  @Field('string')
+  customerId!: string;
 }
 
 @CommandHandler(CreateOrder, { transaction: true })
