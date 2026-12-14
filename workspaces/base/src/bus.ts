@@ -58,6 +58,12 @@ export interface CqrsReceived {
    * longer passes its rules fails there; the handler can read it to treat an older shape.
    */
   readonly dataVersion?: number;
+  /**
+   * Aborted when the call that brought the message ends early: the caller left (HTTP), the time
+   * of the job ran out or its worker stops (a queue). The same signal as `callSignal.signal` of
+   * `@leyyo/core`; `undefined` for a message sent in the process.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /** What a bus is about: its kind and the decorators of its messages and handlers. */

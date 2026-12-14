@@ -214,8 +214,8 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
       throw new ForbiddenError({ kind, name, permission });
     }
     return kind === 'command'
-      ? commands.receive(type, request.body ?? {})
-      : queries.receive(type, request.body ?? {});
+      ? commands.receive(type, request.body ?? {}, { signal: ctx.signal })
+      : queries.receive(type, request.body ?? {}, { signal: ctx.signal });
   }
 
   $testReset(): void {

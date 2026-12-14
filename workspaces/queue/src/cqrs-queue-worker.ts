@@ -1,8 +1,17 @@
-import { ForbiddenError, Input, Output, type AnyClass, type HandlerContext } from '@leyyo/core';
+import {
+  ForbiddenError,
+  Input,
+  logger,
+  Output,
+  type AnyClass,
+  type HandlerContext,
+} from '@leyyo/core';
 import { commands, type CommandDto } from '@leyyo/cqrs';
 import { OnJob, QUEUE_JOB, Worker } from '@leyyo/queue';
 import { cqrsQueueOptionsOf, REPLY_TO, type CqrsQueueTarget } from './cqrs-queue.ts';
 import { cqrsReplies } from './cqrs-queue-replies.ts';
+
+const log = logger.named('leyyo.cqrs.CqrsQueueWorker');
 
 /** One job of a queue of commands, as `authorize` sees it. */
 export interface CqrsQueueCall {
@@ -75,6 +84,15 @@ export function cqrsQueueWorker(
   const { queue, connection } = cqrsQueueOptionsOf(target);
   const handled: AnyClass = command;
   const { authorize } = options;
+  if (authorize === undefined) {
+    // Said once per worker, at import: every writer of the queue is trusted then.
+    log.warn('A queue worker without authorize runs every job of its queue as the system', {
+      command: command.name,
+      queue,
+      hint: 'Whoever can add jobs to the queue runs the command; the queue carries no caller.',
+      fix: 'Pass authorize to cqrsQueueWorker to check the headers or the data of each job, or keep the writers of the queue to the services of its policy.',
+    });
+  }
 
   @Worker(connection === undefined ? undefined : { connection })
   class CqrsQueueWorker {
@@ -101,12 +119,12 @@ export function cqrsQueueWorker(
       }
       const replyTo = job.headers[REPLY_TO];
       if (replyTo === undefined) {
-        await commands.receive(handled, data, { dataVersion: job.dataVersion });
+        await commands.receive(handled, data, { dataVersion: job.dataVersion, signal: ctx.signal });
         return;
       }
       await cqrsReplies.run(
         { queue: replyTo, connection, jobId: job.id, command: handled.name },
-        () => commands.receive(handled, data, { dataVersion: job.dataVersion }),
+        () => commands.receive(handled, data, { dataVersion: job.dataVersion, signal: ctx.signal }),
       );
     }
   }

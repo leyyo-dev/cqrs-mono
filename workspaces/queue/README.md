@@ -130,7 +130,8 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
   (`execute(command, { dataVersion })`); the fields are still validated with the current class.
 - The publishers of the queue are trusted: a queue carries no caller, so the command runs as the
   system, whoever added the job. Keep the writers of the queue to the services of its policy, or
-  give `authorize`, which runs before the handler of every job with what the job carries (its
+  give `authorize` (a worker without it is warned about once, at import), which runs before the
+  handler of every job with what the job carries (its
   queue, id, try, `dataVersion`, headers and raw data); `false` fails the try with
   `ForbiddenError`, tried again as the queue says. The headers are the ones the sending route
   gives with `job.headers`:

@@ -45,6 +45,7 @@ const seen: {
   command: unknown;
   correlationId: string | undefined;
   dataVersion?: number | undefined;
+  signal?: AbortSignal | undefined;
 }[] = [];
 
 // The sending service: its copy of the contract, routed to the queue.
@@ -84,6 +85,7 @@ class CreateOrderHandler implements CommandExecutor<InstanceType<typeof Handled>
       command,
       correlationId: asl.correlationId,
       ...(received?.dataVersion === undefined ? {} : { dataVersion: received.dataVersion }),
+      signal: received?.signal,
     });
     return `o-${command.customerId}`;
   }
@@ -232,6 +234,27 @@ describe('commands through a queue', () => {
     });
     await testTool.settle(30);
     assert.equal(seen.length, 1);
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t69] a worker without authorize is warned about once, at import; one with it is not', () => {
+    const lines = logger.$testCapture();
+    cqrsQueueWorker(Handled, 'orders.create-order');
+    cqrsQueueWorker(Handled, 'orders.create-order', { authorize: () => true });
+    const warned = lines.filter((l) => l.message.startsWith('A queue worker without authorize'));
+    assert.equal(warned.length, 1);
+    testMatch.like(warned[0]?.fields, { command: 'CreateOrder', queue: 'orders.create-order' });
+  });
+
+  test('[cqrs-t70] the handler gets the signal of its call in what it received', async () => {
+    await open();
+    const worker = cqrsQueueWorker(Handled, 'orders.create-order');
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+    await lifecycle.start();
+    await workers.mount({ workers: [worker] });
+    await queues.get().add('orders.create-order', { data: { customerId: 'c6', lines: 1 } });
+    await testTool.settle(30);
+    assert.ok(seen[0]?.signal instanceof AbortSignal);
     await lifecycle.stop();
   });
 

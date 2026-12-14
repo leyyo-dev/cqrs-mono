@@ -144,8 +144,9 @@ queries.route(GetOrder, cqrsHttp('orders'));
   `@leyyo/http` to the endpoints of `@leyyo/server`). The receiving side of each runs the local
   handler with `commands.receive(Class, data, received?)` (`queries.receive`), so the field rules,
   the transaction, the log line, the metrics and the span apply there as for a local call.
-  `received` (`CqrsReceived`: the `dataVersion` the sender wrote) reaches the handler as the
-  second argument of `execute`; a local call gives `{}`.
+  `received` (`CqrsReceived`: the `dataVersion` the sender wrote, and the `signal` of the call,
+  aborted when the caller left or the job's time ran out) reaches the handler as the second
+  argument of `execute`; a local call gives `{}`.
 - At start a routed class needs no handler; a routed class with a handler in the same service
   fails the start (`leyyo.cqrs.routed-and-handled`): it is handled in one place. A class routed
   twice is `leyyo.cqrs.duplicate-route`, a query routed to a transport without answers

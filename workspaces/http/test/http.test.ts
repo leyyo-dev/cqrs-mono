@@ -23,6 +23,7 @@ import {
   QueryDto,
   QueryHandler,
   type CommandExecutor,
+  type CqrsReceived,
   type QueryExecutor,
 } from '@leyyo/cqrs';
 import { HttpClient, httpClients, type HttpClientReply, type HttpClientRequest } from '@leyyo/http';
@@ -123,10 +124,13 @@ function authorize(call: CqrsHttpCall, ctx: HandlerContext): boolean {
   return isAllowed;
 }
 
+const signals: (AbortSignal | undefined)[] = [];
+
 @CommandHandler(HandledCreate)
 class CreateOrderHandler implements CommandExecutor<InstanceType<typeof HandledCreate>> {
-  execute(command: InstanceType<typeof HandledCreate>): string {
+  execute(command: InstanceType<typeof HandledCreate>, received?: CqrsReceived): string {
     correlations.push(asl.correlationId);
+    signals.push(received?.signal);
     if (command.lines > 9) {
       throw new ConflictError('Too many lines', { lines: command.lines });
     }
@@ -233,6 +237,11 @@ describe('commands and queries over HTTP', () => {
     );
     assert.equal(id, 'o-c1');
     assert.equal(correlations.at(-1), 'c-42');
+  });
+
+  test('[cqrs-t71] the handler gets the signal of the request in what it received', async () => {
+    await commands.send(Object.assign(new SentCreate(), { customerId: 'c2', lines: 1 }));
+    assert.ok(signals.at(-1) instanceof AbortSignal);
   });
 
   test('[cqrs-t35] a routed query answers what the handler of the other side returns', async () => {
