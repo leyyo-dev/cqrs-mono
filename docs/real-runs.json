@@ -1,0 +1,28 @@
+{
+  "runs": [
+    {
+      "package": "@leyyo/cqrs-queue",
+      "target": "PostgreSQL 16 (postgres:16-alpine)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/cqrs-queue",
+      "target": "Redis 8 (redis:8)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/cqrs-queue",
+      "target": "ElasticMQ (softwaremill/elasticmq-native:latest)",
+      "kind": "emulator",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    }
+  ]
+}
