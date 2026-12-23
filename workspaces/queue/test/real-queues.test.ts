@@ -12,6 +12,7 @@ import {
   cqrsQueueWorker,
   type CqrsQueueReply,
 } from '@leyyo/cqrs-queue';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // The same round trip on real queue servers: a command through BullMQ (`ly-redis`) or SQS
 // (`ly-elasticmq`), its handler on the other side, and its result back on a reply queue.
@@ -86,6 +87,11 @@ afterEach(() => {
 });
 
 describe.skipIf(bullmqUrl === undefined)('BullMQ (QUEUE_BULLMQ_URL)', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/cqrs-queue',
+    target: 'Redis 8 (redis:8)',
+    kind: 'container',
+  });
   test('[cqrs-t64] a command goes through BullMQ and its result comes back on the reply queue', async () => {
     const queue = QueueBullmq.create()
       .configure({ url: bullmqUrl ?? '', keyPrefix: prefix })
@@ -96,6 +102,11 @@ describe.skipIf(bullmqUrl === undefined)('BullMQ (QUEUE_BULLMQ_URL)', () => {
 });
 
 describe.skipIf(sqsEndpoint === undefined)('SQS (QUEUE_AWS_ENDPOINT)', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/cqrs-queue',
+    target: 'ElasticMQ (softwaremill/elasticmq-native:latest)',
+    kind: 'emulator',
+  });
   test('[cqrs-t65] a command goes through SQS and its result comes back on the reply queue', async () => {
     const queue = QueueAws.create()
       .configure({ region: 'us-east-1', endpoint: sqsEndpoint ?? 'http://localhost' })

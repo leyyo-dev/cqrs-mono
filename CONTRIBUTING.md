@@ -53,6 +53,11 @@ line, the metrics and the span of the base apply on both sides. A new transport 
   `@leyyo/queue/testing`, and against pg-boss on `ly-postgres` when `QUEUE_PGBOSS_HOST` (or
   `SQL_POSTGRES_HOST`) and `QUEUE_PGBOSS_PASSWORD` are set; `cqrs-http` on `MemoryHttpProvider`
   and `MemoryHttpClientProvider`.
+- A run against the real servers is recorded in `docs/real-runs.json`: every suite gated on a
+  server's keys says what it runs against (`vitestKit.useRealRun(...)` of `@leyyo/test/vitest`,
+  first in its `describe`). Record with a full run, the server keys set and `LEYYO_REAL_RUNS=1`
+  (`LEYYO_REAL_RUNS=1 npm test`), never with a filter (`-t`, one file): the line counts the tests
+  that ran. Without the switch nothing is written.
 
 ## Before committing
 

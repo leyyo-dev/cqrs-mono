@@ -6,6 +6,7 @@ import { queues, workers } from '@leyyo/queue';
 import { QueuePgboss } from '@leyyo/queue-pgboss';
 import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { cqrsQueue, cqrsQueueWorker } from '@leyyo/cqrs-queue';
+import { vitestKit } from '@leyyo/test/vitest';
 
 /** A key of the tests: `QUEUE_PGBOSS_*`, else `SQL_POSTGRES_*`, as the config of the driver falls back. */
 const pgboss = testTool.envOf('QUEUE_PGBOSS');
@@ -67,6 +68,11 @@ afterAll(async () => {
 
 // Against `ly-postgres` when QUEUE_PGBOSS_HOST (or SQL_POSTGRES_HOST) is set; skipped otherwise.
 describe.skipIf(server === undefined)('pg-boss', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/cqrs-queue',
+    target: 'PostgreSQL 16 (postgres:16-alpine)',
+    kind: 'container',
+  });
   test('[cqrs-t47] a routed command reaches the handler of the other side through pg-boss', async () => {
     const queue = QueuePgboss.create()
       .configure({
