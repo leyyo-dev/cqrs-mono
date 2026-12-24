@@ -101,7 +101,7 @@ const queryHandlerDef = builtin(FQN.of('QueryHandler'), () => {
  * }
  * ```
  */
-export const Query = queryDef.factory((): UniversalDecorator => (value, context) => {
+export const Query = queryDef.factory((): UniversalDecorator<'class'> => (value, context) => {
   queryDef.decorate(undefined)(value, context);
   context.addInitializer(function (this: unknown) {
     stereotypes.$leyyo.mark(this as object, 'dto', { sub: 'query' });

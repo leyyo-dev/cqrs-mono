@@ -136,7 +136,7 @@ const commandHandlerDef = builtin(FQN.of('CommandHandler'), () => {
  * }
  * ```
  */
-export const Command = commandDef.factory((): UniversalDecorator => (value, context) => {
+export const Command = commandDef.factory((): UniversalDecorator<'class'> => (value, context) => {
   commandDef.decorate(undefined)(value, context);
   context.addInitializer(function (this: unknown) {
     stereotypes.$leyyo.mark(this as object, 'dto', { sub: 'command' });
