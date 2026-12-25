@@ -1,12 +1,17 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   asl,
+  callSignal,
+  compileHandler,
+  ConflictError,
   DeveloperError,
   Field,
+  HandlerTimeoutError,
   logger,
   ServiceUnavailableError,
   ValidationError,
+  type MessagingTarget,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -20,7 +25,7 @@ import {
   type CommandExecutor,
   type CqrsReceived,
 } from '@leyyo/cqrs';
-import { queues, workers } from '@leyyo/queue';
+import { QUEUE_JOB, queues, QueueWorkerStoppedError, workers, type AddInput } from '@leyyo/queue';
 import { QueueMemory } from '@leyyo/queue/testing';
 import {
   cqrsQueue,
@@ -40,12 +45,17 @@ async function open(name?: string): Promise<QueueMemory> {
 /** How many tries of a 7-line order fail at runtime first. */
 const flaky = { left: 0 };
 
+/** How often an 8-line order, whose result contains itself, ran. */
+const cyclic = { runs: 0 };
+
 /** What the handlers of the receiving side saw. */
 const seen: {
   command: unknown;
   correlationId: string | undefined;
   dataVersion?: number | undefined;
   signal?: AbortSignal | undefined;
+  /** What an outgoing call given no signal takes. */
+  callSignal?: AbortSignal | undefined;
 }[] = [];
 
 // The sending service: its copy of the contract, routed to the queue.
@@ -81,17 +91,62 @@ class CreateOrderHandler implements CommandExecutor<InstanceType<typeof Handled>
     if (command.lines === 7 && flaky.left-- > 0) {
       throw new ServiceUnavailableError('orders busy');
     }
+    if (command.lines === 6) {
+      cyclic.runs++;
+      const loop: Record<string, unknown> = {};
+      loop['self'] = loop;
+      throw new ConflictError({ loop });
+    }
+    if (command.lines === 8) {
+      cyclic.runs++;
+      const loop: Record<string, unknown> = {};
+      loop['self'] = loop;
+      return loop as unknown as string;
+    }
     seen.push({
       command,
       correlationId: asl.correlationId,
       ...(received?.dataVersion === undefined ? {} : { dataVersion: received.dataVersion }),
       signal: received?.signal,
+      callSignal: callSignal.signal,
     });
     return `o-${command.customerId}`;
   }
 }
 
+/** The sending and the handling side with a reply queue, whose adds fail while `isDown` says so. */
+async function openReplies(isDown: (add: number) => boolean, options: object = {}) {
+  const queue = QueueMemory.create()
+    .configure({ retries: 1, retryDelayMs: 1, ...options })
+    .attach();
+  await queue.connect();
+  const replies: CqrsQueueReply[] = [];
+  const keys: unknown[] = [];
+  const add = queue.add.bind(queue);
+  vi.spyOn(queue, 'add').mockImplementation(async (target: MessagingTarget, input: AddInput) => {
+    if (target === 'orders.replies') {
+      keys.push(input.key);
+      if (isDown(keys.length)) {
+        throw new ServiceUnavailableError('queue down');
+      }
+    }
+    return add(target, input);
+  });
+  commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
+  const worker = cqrsQueueWorker(Handled, 'orders.create-order');
+  const replyWorker = cqrsQueueReplies('orders.replies', (reply) => {
+    replies.push(reply);
+  });
+  const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+  await lifecycle.start();
+  await workers.mount({ workers: [worker, replyWorker] });
+  const send = (lines: number): Promise<unknown> =>
+    commands.send(Object.assign(new Sent(), { customerId: 'c9', lines }));
+  return { queue, replies, keys, lifecycle, send };
+}
+
 afterEach(async () => {
+  vi.useRealTimers();
   await workers.stop();
   workers.$testReset();
   queues.$testReset();
@@ -258,6 +313,41 @@ describe('commands through a queue', () => {
     await lifecycle.stop();
   });
 
+  test('[cqrs-t81] the signal of the handler is the one its outgoing calls take: the time of the job or a lost lease ends it, a stop of the worker does not', async () => {
+    const worker = cqrsQueueWorker(Handled, 'orders.create-order');
+    const lifecycle = testTool.lifecycle([CreateOrderHandler]);
+    await lifecycle.start();
+    // A job as the base of @leyyo/queue hands it over: `ctx.signal` follows a signal of the calls,
+    // which a stop of the worker leaves alone; `job.signal` aborts at the stop too.
+    const own = new AbortController();
+    const calls = new AbortController();
+    const plan = compileHandler(worker, 'run', { joinScope: true });
+    await asl.run('queue', () =>
+      plan.invoke({ customerId: 'c7', lines: 1 }, (ctx) => {
+        ctx.setLocal(QUEUE_JOB, {
+          queue: 'orders.create-order',
+          id: 'j1',
+          data: {},
+          dataVersion: 1,
+          headers: {},
+          attempt: 1,
+          signal: own.signal,
+          progress: () => Promise.resolve(),
+        });
+        ctx.$leyyo.follow(calls.signal);
+      }),
+    );
+    const [run] = seen;
+    assert.ok(run?.signal !== undefined);
+    assert.equal(run.signal, run.callSignal);
+    own.abort(new QueueWorkerStoppedError({ name: 'orders.create-order' }));
+    assert.equal(run.signal.aborted, false);
+    const late = new HandlerTimeoutError({ timeoutMs: 1000 });
+    calls.abort(late);
+    assert.equal(run.signal.reason, late);
+    await lifecycle.stop();
+  });
+
   test('[cqrs-t55] a bigint goes as its digits; a circular command is a DeveloperError, never a native TypeError', async () => {
     const queue = await open();
     const transport = cqrsQueue('orders.create-order');
@@ -352,6 +442,108 @@ describe('commands through a queue', () => {
     testMatch.like(await queue.findJob('orders.create-order', refused), { state: 'completed' });
     assert.deepEqual(byJob.get(busy)?.result, 'o-c5');
     assert.equal(replies.length, 2);
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t72] a reply that cannot be added once is added again; the handler runs once', async () => {
+    const { queue, replies, keys, lifecycle, send } = await openReplies((add) => add === 1);
+    const id = await send(2);
+    await vi.waitFor(
+      () => {
+        assert.equal(replies.length, 1);
+      },
+      { timeout: 3000 },
+    );
+    assert.equal(seen.length, 1);
+    assert.deepEqual(replies, [{ jobId: id, command: 'CreateOrder', result: 'o-c9' }]);
+    // The same key on every try: an add that arrived although it failed is not doubled.
+    const key = `reply:orders.create-order:${String(id)}`;
+    assert.deepEqual(keys, [key, key]);
+    testMatch.like(await queue.findJob('orders.create-order', String(id)), { state: 'completed' });
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t73] while the reply queue stays down the job ends, logged as an error, and the handler never runs again', async () => {
+    const { queue, replies, keys, lifecycle, send } = await openReplies(() => true);
+    const lines = logger.$testCapture();
+    vi.useFakeTimers();
+    const id = await send(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(seen.length, 1);
+    assert.ok(keys.length > 5 && keys.length < 15, `tries: ${String(keys.length)}`);
+    assert.deepEqual(replies, []);
+    testMatch.like(await queue.findJob('orders.create-order', String(id)), { state: 'completed' });
+    assert.equal(
+      lines.filter((l) => l.message.startsWith('a command ran, but its reply could not')).length,
+      1,
+    );
+    vi.useRealTimers();
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t74] a job taken again after its try timed out while the reply waited sends the kept reply', async () => {
+    let isDown = true;
+    const { replies, lifecycle, send } = await openReplies(() => isDown, {
+      jobTimeoutMs: 1000,
+      retryDelayMs: 300,
+    });
+    const id = await send(2);
+    await testTool.settle(1100);
+    isDown = false;
+    await vi.waitFor(
+      () => {
+        assert.equal(replies.length, 1);
+      },
+      { timeout: 3000 },
+    );
+    assert.equal(seen.length, 1);
+    assert.deepEqual(replies, [{ jobId: id, command: 'CreateOrder', result: 'o-c9' }]);
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t78] a refusal whose params are no JSON is answered without them and never runs the handler again', async () => {
+    cyclic.runs = 0;
+    const lines = logger.$testCapture();
+    const { queue, replies, lifecycle, send } = await openReplies(() => false);
+    const id = await send(6);
+    await testTool.settle(80);
+    assert.equal(cyclic.runs, 1);
+    assert.equal(replies.length, 1);
+    testMatch.like(replies[0], {
+      jobId: id,
+      command: 'CreateOrder',
+      error: { name: 'leyyo.core.ConflictError' },
+    });
+    assert.deepEqual(replies[0]?.error?.params, {});
+    assert.equal(lines.filter((l) => l.message.startsWith('the params of a refusal')).length, 1);
+    testMatch.like(await queue.findJob('orders.create-order', String(id)), { state: 'completed' });
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t79] a try stopped while its reply waits to be added again adds it once more', async () => {
+    // The adds wait about 250, 500 and 1000 ms; the try is stopped in the third wait and is the last.
+    const { keys, replies, lifecycle, send } = await openReplies((add) => add <= 3, {
+      retries: 0,
+      jobTimeoutMs: 1000,
+    });
+    const id = await send(2);
+    await testTool.settle(1300);
+    assert.equal(keys.length, 4);
+    assert.deepEqual(replies, [{ jobId: id, command: 'CreateOrder', result: 'o-c9' }]);
+    assert.equal(seen.length, 1);
+    // The time of the job ended the signal of its handler (the queue's `ctx.signal`).
+    assert.ok(seen[0]?.signal?.reason instanceof HandlerTimeoutError);
+    await lifecycle.stop();
+  });
+
+  test('[cqrs-t75] a result that is no JSON sends no reply and never runs the handler again', async () => {
+    cyclic.runs = 0;
+    const { queue, replies, lifecycle, send } = await openReplies(() => false);
+    const id = await send(8);
+    await testTool.settle(80);
+    assert.equal(cyclic.runs, 1);
+    assert.deepEqual(replies, []);
+    testMatch.like(await queue.findJob('orders.create-order', String(id)), { state: 'completed' });
     await lifecycle.stop();
   });
 });

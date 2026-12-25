@@ -319,6 +319,22 @@ describe('protection of the receiving side', () => {
     );
   });
 
+  test('[cqrs-t80] an answer of authorize that is not true refuses, a truthy object too', async () => {
+    const before = correlations.length;
+    isAllowed = { allowed: false } as unknown as boolean;
+    try {
+      const reply = await memory.inject({
+        method: 'POST',
+        path: '/orders-api/leyyo/cqrs/commands/CreateOrder',
+        body: { customerId: 'c1', lines: 2 },
+      });
+      assert.equal(reply.status, 403);
+    } finally {
+      isAllowed = true;
+    }
+    assert.equal(correlations.length, before);
+  });
+
   test('[cqrs-t40] authorize sees every call; false answers 403 and runs no handler', async () => {
     const before = correlations.length;
     isAllowed = false;

@@ -47,6 +47,12 @@ transport)`); the sender's code does not change.
   so a reply survives a pod that stops; nothing waits in memory. A step of a `@leyyo/flow-saga`
   saga waits for one with `awaitReply`, and the handler hands it on with `sagas.reply(reply)`. The
   `params` of a refusal leave out the error's own `$` fields (its status).
+- A reply never repeats its command (cqrs-mono-queue-2, 2026-12-24): after the handler ended, only
+  the add of the reply is tried again (30 seconds), then the job completes with an error in the log.
+  Failing the job would run the handler again, and `@leyyo/queue` has no way to fail a job for good
+  after a server error. What stays open is a crash or a lost lock between the handler and the end of
+  the job; closing it needs the outcome in a store both pods read (a record in the command's own
+  transaction, or an outbox for the reply), which the package does not have.
 - `route` takes a list of classes (the user, 2026-11-26), e.g. `commands.route([A, B], transport)`;
   every class is checked before any is routed, and a whole contracts package is not routed at
   once, so what leaves a service stays visible in its code.

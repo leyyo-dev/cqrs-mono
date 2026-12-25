@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DeveloperError, messagingPolicyTool, serialize, type MessagingTarget } from '@leyyo/core';
 import type { CqrsTransport } from '@leyyo/cqrs';
 import { queues, type AddInput } from '@leyyo/queue';
@@ -39,6 +40,12 @@ export type CqrsQueueTarget = MessagingTarget | CqrsQueueOptions;
  */
 export const REPLY_TO = 'Reply-To';
 
+/**
+ * The header with an id of its own for each command that wants a reply: a worker finds the reply
+ * it kept by it, as job ids start again after a queue system lost its data.
+ */
+const REPLY_ID = 'Reply-Id';
+
 /** The options of a target; a policy has `target`, never `queue`. */
 const optionsOf = (target: CqrsQueueTarget): CqrsQueueOptions =>
   typeof target === 'object' && 'queue' in target ? target : { queue: target };
@@ -58,7 +65,10 @@ class CqrsQueueTransport implements CqrsTransport {
   async send(message: object): Promise<unknown> {
     const { queue, connection, job, reply } = this._options;
     const data = this._dataOf(message);
-    const headers = reply === undefined ? job?.headers : { ...job?.headers, [REPLY_TO]: reply };
+    const headers =
+      reply === undefined
+        ? job?.headers
+        : { ...job?.headers, [REPLY_TO]: reply, [REPLY_ID]: randomUUID() };
     return queues.get(connection).add(queue, {
       ...job,
       data,

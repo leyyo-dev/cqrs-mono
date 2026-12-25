@@ -204,7 +204,9 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
       throw new CqrsMessageNotFoundError({ kind, name });
     }
     const { type, permission } = served;
-    if (!(await served.authorize({ kind, name, type, permission }, ctx))) {
+    // Only `true` allows: an object such as `{ allowed: false }` is truthy too.
+    const answer: unknown = await served.authorize({ kind, name, type, permission }, ctx);
+    if (answer !== true) {
       throw new ForbiddenError({ kind, name });
     }
     if (

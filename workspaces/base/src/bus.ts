@@ -60,8 +60,10 @@ export interface CqrsReceived {
   readonly dataVersion?: number;
   /**
    * Aborted when the call that brought the message ends early: the caller left (HTTP), the time
-   * of the job ran out or its worker stops (a queue). The same signal as `callSignal.signal` of
-   * `@leyyo/core`; `undefined` for a message sent in the process.
+   * of the job ran out or its lease was lost (a queue). A stop of the server or the worker does not
+   * abort it, so a deploy cuts no payment in flight. The same signal as `callSignal.signal` of
+   * `@leyyo/core`, which an outgoing call takes by itself; `undefined` for a message sent in the
+   * process.
    */
   readonly signal?: AbortSignal;
 }

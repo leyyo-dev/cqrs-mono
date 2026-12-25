@@ -67,7 +67,8 @@ export interface CqrsQueueWorkerOptions {
  * error of the handler is a failed try, tried again as the queue says. A job with a reply queue
  * (`reply` of `cqrsQueue`) is answered there: the result, or a refusal (a 4xx error, a
  * `DeveloperError`), which ends the job without another try; a runtime failure is tried again and
- * answered only when a try succeeds or refuses.
+ * answered only when a try succeeds or refuses. A reply that cannot be added is tried again for
+ * 30 seconds, then logged as an error; it never runs the handler again.
  * ```ts
  * cqrsQueueWorker(CreateOrder, 'orders.create-order', { concurrency: 5 });
  * ```
@@ -102,6 +103,10 @@ export function cqrsQueueWorker(
     @Output('undefined')
     async run(data: unknown, ctx: HandlerContext): Promise<void> {
       const job = ctx.get(QUEUE_JOB);
+      // The signal of the call, which the handler's outgoing calls take too: it ends with the time
+      // of the job or its lease, not when the worker stops (`job.signal` does), so a deploy cuts no
+      // payment in flight. It is `callSignal.signal`, as `CqrsReceived.signal` says.
+      const { signal } = ctx;
       if (authorize !== undefined) {
         const call: CqrsQueueCall = {
           type: handled,
@@ -113,18 +118,29 @@ export function cqrsQueueWorker(
           headers: job.headers,
           data,
         };
-        if (!(await authorize(call, ctx))) {
+        // Only `true` allows: an object such as `{ allowed: false }` is truthy too.
+        const answer: unknown = await authorize(call, ctx);
+        if (answer !== true) {
           throw new ForbiddenError({ command: handled.name, queue: job.queue, jobId: job.id });
         }
       }
       const replyTo = job.headers[REPLY_TO];
       if (replyTo === undefined) {
-        await commands.receive(handled, data, { dataVersion: job.dataVersion, signal: ctx.signal });
+        await commands.receive(handled, data, { dataVersion: job.dataVersion, signal });
         return;
       }
       await cqrsReplies.run(
-        { queue: replyTo, connection, jobId: job.id, command: handled.name },
-        () => commands.receive(handled, data, { dataVersion: job.dataVersion, signal: ctx.signal }),
+        {
+          queue: replyTo,
+          connection,
+          source: job.queue,
+          jobId: job.id,
+          headers: job.headers,
+          command: handled.name,
+          // The job's own: a stop ends the wait for the reply queue too.
+          signal: job.signal,
+        },
+        () => commands.receive(handled, data, { dataVersion: job.dataVersion, signal }),
       );
     }
   }
