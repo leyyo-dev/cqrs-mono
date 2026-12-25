@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.18 (2026-12-25)
+
+the controller states hasOwnSecurity: it decides itself who may call it, in a bundle too
+
 ## 2.0.17 (2026-12-25)
 
 cqrs: a reply names its command and is tried again without running the handler twice

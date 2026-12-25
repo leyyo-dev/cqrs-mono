@@ -309,7 +309,7 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
     // Its FQN is in Leyyo's scope, so @leyyo/server serves it under /leyyo/; the maintenance
     // still holds its routes off (`run` asks it as for `MAINTAINED_AS`).
     @Fqn(FQN)
-    @Controller({ path: CQRS_HTTP_PATH })
+    @Controller({ path: CQRS_HTTP_PATH, hasOwnSecurity: true })
     class CqrsController {
       /** Runs a command with its local handler; answers what the handler returns. */
       @Post('/commands/:name')
