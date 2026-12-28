@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.21 (2026-12-28)
+
+raise the floors of the leyyo ranges to the versions the code needs
+
 ## 2.0.20 (2026-12-28)
 
 CqrsCommand, CqrsQuery and their registries carry the area in their names (common-2286); leyyo extract in the hints (cli-1087)
