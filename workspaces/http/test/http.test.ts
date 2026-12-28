@@ -14,14 +14,14 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
-  Command,
+  CqrsCommand,
   CommandDto,
-  CommandHandler,
-  commands,
-  queries,
-  Query,
+  CqrsCommandHandler,
+  cqrsCommands,
+  cqrsQueries,
+  CqrsQuery,
   QueryDto,
-  QueryHandler,
+  CqrsQueryHandler,
   type CommandExecutor,
   type CqrsReceived,
   type QueryExecutor,
@@ -43,7 +43,7 @@ interface OrderView {
 
 // The sending service: its copy of the contracts, routed over HTTP.
 const SentCreate = (() => {
-  @Command()
+  @CqrsCommand()
   class CreateOrder extends CommandDto<string> {
     @Field('string')
     customerId!: string;
@@ -54,7 +54,7 @@ const SentCreate = (() => {
 })();
 
 const SentGet = (() => {
-  @Query()
+  @CqrsQuery()
   class GetOrder extends QueryDto<OrderView> {
     @Field('string')
     orderId!: string;
@@ -64,7 +64,7 @@ const SentGet = (() => {
 
 // An older copy of the contract, whose rules the handling service no longer accepts.
 const SentOldCreate = (() => {
-  @Command()
+  @CqrsCommand()
   class CreateOrder extends CommandDto<string> {
     @Field('string')
     customerId!: string;
@@ -75,7 +75,7 @@ const SentOldCreate = (() => {
 })();
 
 const SentCancel = (() => {
-  @Command()
+  @CqrsCommand()
   class CancelOrder extends CommandDto {
     @Field('string')
     orderId!: string;
@@ -85,7 +85,7 @@ const SentCancel = (() => {
 
 // The handling service: the same contracts, with their handlers. CancelOrder is not served.
 const HandledCreate = (() => {
-  @Command()
+  @CqrsCommand()
   class CreateOrder extends CommandDto<string> {
     @Field('string')
     customerId!: string;
@@ -96,7 +96,7 @@ const HandledCreate = (() => {
 })();
 
 const HandledGet = (() => {
-  @Query()
+  @CqrsQuery()
   class GetOrder extends QueryDto<OrderView> {
     @Field('string')
     orderId!: string;
@@ -106,7 +106,7 @@ const HandledGet = (() => {
 
 // A command served with a permission of its own; handled here, never routed.
 const HandledArchive = (() => {
-  @Command()
+  @CqrsCommand()
   class ArchiveOrder extends CommandDto {
     @Field('string')
     orderId!: string;
@@ -126,7 +126,7 @@ function authorize(call: CqrsHttpCall, ctx: HandlerContext): boolean {
 
 const signals: (AbortSignal | undefined)[] = [];
 
-@CommandHandler(HandledCreate)
+@CqrsCommandHandler(HandledCreate)
 class CreateOrderHandler implements CommandExecutor<InstanceType<typeof HandledCreate>> {
   execute(command: InstanceType<typeof HandledCreate>, received?: CqrsReceived): string {
     correlations.push(asl.correlationId);
@@ -138,14 +138,14 @@ class CreateOrderHandler implements CommandExecutor<InstanceType<typeof HandledC
   }
 }
 
-@CommandHandler(HandledArchive)
+@CqrsCommandHandler(HandledArchive)
 class ArchiveOrderHandler implements CommandExecutor<InstanceType<typeof HandledArchive>> {
   execute(): void {
     // Nothing to do; the test only checks who may call it.
   }
 }
 
-@QueryHandler(HandledGet)
+@CqrsQueryHandler(HandledGet)
 class GetOrderHandler implements QueryExecutor<InstanceType<typeof HandledGet>> {
   execute(query: InstanceType<typeof HandledGet>): OrderView {
     return { id: query.orderId, lines: 2 };
@@ -209,18 +209,18 @@ beforeAll(async () => {
     baseUrl: 'https://orders.test/orders-api',
     audience: 'internal',
   }).attach();
-  commands.route(SentCreate, cqrsHttp('orders'));
-  commands.route(SentOldCreate, cqrsHttp('orders'));
-  commands.route(SentCancel, cqrsHttp('orders'));
-  queries.route(SentGet, cqrsHttp('orders'));
+  cqrsCommands.route(SentCreate, cqrsHttp('orders'));
+  cqrsCommands.route(SentOldCreate, cqrsHttp('orders'));
+  cqrsCommands.route(SentCancel, cqrsHttp('orders'));
+  cqrsQueries.route(SentGet, cqrsHttp('orders'));
   lifecycle = testTool.lifecycle([CreateOrderHandler, ArchiveOrderHandler, GetOrderHandler]);
   await lifecycle.start();
 });
 
 afterAll(async () => {
   await lifecycle.stop();
-  commands.$testReset();
-  queries.$testReset();
+  cqrsCommands.$testReset();
+  cqrsQueries.$testReset();
   cqrsHttpReceiver.$testReset();
   httpClients.$testReset();
   httpServer.$testReset();
@@ -232,7 +232,7 @@ describe('commands and queries over HTTP', () => {
   test('[cqrs-t34] a routed command runs the handler of the other side and answers its result', async () => {
     const id = await asl.run(
       'test',
-      () => commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
+      () => cqrsCommands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
       { correlationId: 'c-42' },
     );
     assert.equal(id, 'o-c1');
@@ -240,12 +240,12 @@ describe('commands and queries over HTTP', () => {
   });
 
   test('[cqrs-t71] the handler gets the signal of the request in what it received', async () => {
-    await commands.send(Object.assign(new SentCreate(), { customerId: 'c2', lines: 1 }));
+    await cqrsCommands.send(Object.assign(new SentCreate(), { customerId: 'c2', lines: 1 }));
     assert.ok(signals.at(-1) instanceof AbortSignal);
   });
 
   test('[cqrs-t35] a routed query answers what the handler of the other side returns', async () => {
-    testMatch.same(await queries.ask(Object.assign(new SentGet(), { orderId: 'o7' })), {
+    testMatch.same(await cqrsQueries.ask(Object.assign(new SentGet(), { orderId: 'o7' })), {
       id: 'o7',
       lines: 2,
     });
@@ -253,7 +253,7 @@ describe('commands and queries over HTTP', () => {
 
   test('[cqrs-t36] an error of the other side comes back as its class', async () => {
     await assert.rejects(
-      commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 10 })),
+      cqrsCommands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 10 })),
       ConflictError,
     );
   });
@@ -266,7 +266,7 @@ describe('commands and queries over HTTP', () => {
     });
     assert.equal(reply.status, 422);
     const error = await testTool.rejectionOf(
-      commands.send(Object.assign(new SentOldCreate(), { customerId: 'c1', lines: 'many' })),
+      cqrsCommands.send(Object.assign(new SentOldCreate(), { customerId: 'c1', lines: 'many' })),
     );
     assert.ok(error instanceof ValidationError);
     assert.equal(error.params['$status'], 422);
@@ -285,7 +285,7 @@ describe('commands and queries over HTTP', () => {
     isUnavailable = true;
     try {
       const before = posted.filter((p) => p === path).length;
-      await assert.rejects(commands.send(message));
+      await assert.rejects(cqrsCommands.send(message));
       assert.equal(posted.filter((p) => p === path).length, before + 1);
       await assert.rejects(
         cqrsHttp('orders-retry').send(message, { name: 'CreateOrder', isQuery: false }),
@@ -298,7 +298,7 @@ describe('commands and queries over HTTP', () => {
 
   test('[cqrs-t38] a command the other side does not serve is a CqrsMessageNotFoundError', async () => {
     await assert.rejects(
-      commands.send(Object.assign(new SentCancel(), { orderId: 'o1' })),
+      cqrsCommands.send(Object.assign(new SentCancel(), { orderId: 'o1' })),
       CqrsMessageNotFoundError,
     );
     const reply = await memory.inject({
@@ -346,7 +346,7 @@ describe('protection of the receiving side', () => {
       });
       assert.equal(reply.status, 403);
       await assert.rejects(
-        commands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
+        cqrsCommands.send(Object.assign(new SentCreate(), { customerId: 'c1', lines: 2 })),
         ForbiddenError,
       );
     } finally {
@@ -402,7 +402,7 @@ describe('protection of the receiving side', () => {
     assert.equal((await inject()).status, 200);
   });
 
-  test('[cqrs-t43] a class without @Command() or @Query() is refused when served', () => {
+  test('[cqrs-t43] a class without @CqrsCommand() or @CqrsQuery() is refused when served', () => {
     assert.equal(
       testTool.codeOf(() => cqrsHttpReceiver.serve({ commands: [HandledGet] }, { authorize })),
       'leyyo.cqrs.http.not-a-message',

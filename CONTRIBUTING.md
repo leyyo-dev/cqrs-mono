@@ -32,8 +32,8 @@ package's `src/leyyo/namespace.ts` (`FQN.of('X')`, prefix `leyyo.cqrs`), made wi
 ## Transports
 
 A transport is a `CqrsTransport` of the base (`tech`, `canCarryQueries`, `send`) for the sending
-side, and a receiving side that runs the local handler with `commands.receive(Class, data)` /
-`queries.receive`. It never runs a handler itself, so the field rules, the transaction, the log
+side, and a receiving side that runs the local handler with `cqrsCommands.receive(Class, data)` /
+`cqrsQueries.receive`. It never runs a handler itself, so the field rules, the transaction, the log
 line, the metrics and the span of the base apply on both sides. A new transport is a workspace
 `workspaces/{role}`, `@leyyo/cqrs-{role}` (the leyyo `mon` rule).
 

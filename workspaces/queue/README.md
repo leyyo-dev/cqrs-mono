@@ -47,13 +47,13 @@ npm install @leyyo/core @leyyo/cqrs @leyyo/queue @leyyo/cqrs-queue
 ## Sending
 
 ```ts
-import { commands } from '@leyyo/cqrs';
+import { cqrsCommands } from '@leyyo/cqrs';
 import { cqrsQueue } from '@leyyo/cqrs-queue';
 import { ShipOrder } from '@leyyo/orders-contracts';
 
-commands.route(ShipOrder, cqrsQueue('orders.ship-order'));
+cqrsCommands.route(ShipOrder, cqrsQueue('orders.ship-order'));
 
-const jobId = await commands.send(Object.assign(new ShipOrder(), { orderId }));
+const jobId = await cqrsCommands.send(Object.assign(new ShipOrder(), { orderId }));
 ```
 
 - Every command sent is validated here, then added as a job of the queue with its fields as JSON,
@@ -76,11 +76,14 @@ const jobId = await commands.send(Object.assign(new ShipOrder(), { orderId }));
 ```ts
 import { cqrsQueue, cqrsQueueReplies } from '@leyyo/cqrs-queue';
 
-commands.route(ChargeCard, cqrsQueue({ queue: 'payments.charge-card', reply: 'payments.replies' }));
+cqrsCommands.route(
+  ChargeCard,
+  cqrsQueue({ queue: 'payments.charge-card', reply: 'payments.replies' }),
+);
 // A step of a @leyyo/flow-saga saga with `awaitReply` waits for it:
 cqrsQueueReplies('payments.replies', (reply) => sagas.reply(reply));
 
-const jobId = await commands.send(charge); // the reply names this job id
+const jobId = await cqrsCommands.send(charge); // the reply names this job id
 ```
 
 - A route with `reply` adds the headers `Reply-To` and `Reply-Id` (an id per command) to its jobs. The worker of the other service
@@ -94,7 +97,7 @@ const jobId = await commands.send(charge); // the reply names this job id
   the replies in the sending service, on whichever of its pods; nothing waits in memory, so a
   reply survives a pod that stops. An error of `handle` fails the try, tried again as the queue
   says.
-- A reply can arrive before `commands.send` has resolved: a fast worker answers while the job id
+- A reply can arrive before `cqrsCommands.send` has resolved: a fast worker answers while the job id
   is still on its way back to the sender, so a `handle` that matches `jobId` against ids recorded
   after `await send` misses it. A saga step with `awaitReply` keeps such early replies; a `handle`
   of its own keeps an unmatched reply for a short time (or throws for it, so the queue gives it
@@ -148,7 +151,7 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
   handlers are mounted waits for them, and `CqrsQueueHost` (joins the application on import)
   keeps them mounted until the workers stopped, so no job fails with
   `leyyo.cqrs.unknown-message` while the application starts or stops.
-- Every job runs the `@CommandHandler` of the class here through `commands.receive`: the fields
+- Every job runs the `@CqrsCommandHandler` of the class here through `cqrsCommands.receive`: the fields
   are cast and validated with the field rules of the class, then the handler runs (inside the
   transaction when it asks for one), with the log line, the metrics and the span of
   `@leyyo/cqrs`.
@@ -167,7 +170,7 @@ cqrsQueueWorker(ShipOrder, 'orders.ship-order', { concurrency: 5 });
 
   ```ts
   // the sending service
-  commands.route(
+  cqrsCommands.route(
     ShipOrder,
     cqrsQueue({ queue: 'orders.ship-order', job: { headers: { Caller: 'sales-service' } } }),
   );

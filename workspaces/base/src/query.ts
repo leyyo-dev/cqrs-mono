@@ -17,9 +17,9 @@ declare const QUERY_RESULT: unique symbol;
 /**
  * The base of a query class; its type argument is what the handler returns:
  * `class GetOrder extends QueryDto<Order | undefined>`. It has no fields and no code; it only
- * lets `queries.ask` know the result type.
+ * lets `cqrsQueries.ask` know the result type.
  */
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- R is a phantom type: it only carries the result type to queries.ask
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- R is a phantom type: it only carries the result type to cqrsQueries.ask
 export abstract class QueryDto<R> {
   declare readonly [QUERY_RESULT]?: R;
 }
@@ -39,11 +39,11 @@ export interface QueryExecutor<Q extends QueryDto<unknown>> {
 /** A query class, as `route` takes it. */
 type QueryClass = abstract new () => QueryDto<unknown>;
 
-/** The queries of the process: `await queries.ask(getOrder)`. */
-export interface QueryPool {
+/** The queries of the process: `await cqrsQueries.ask(getOrder)`. */
+export interface CqrsQueryPool {
   /**
    * Sends the queries of a class through a transport to the service that answers them, instead
-   * of a local handler: `queries.route(GetOrder, cqrsHttp('orders'))`. Only a transport that
+   * of a local handler: `cqrsQueries.route(GetOrder, cqrsHttp('orders'))`. Only a transport that
    * brings an answer back carries queries (HTTP does, a queue does not). Call it before the
    * application starts; a handler here as well fails the start (`leyyo.cqrs.routed-and-handled`).
    * A list routes each of its classes.
@@ -78,14 +78,14 @@ export interface QueryPool {
   $testReset(): void;
 }
 
-const queryDef = builtin(FQN.of('Query'), () =>
-  registry.define({ fqn: FQN.of('Query'), targets: ['class'] }),
+const queryDef = builtin(FQN.of('CqrsQuery'), () =>
+  registry.define({ fqn: FQN.of('CqrsQuery'), targets: ['class'] }),
 );
 
-const queryHandlerDef = builtin(FQN.of('QueryHandler'), () => {
+const queryHandlerDef = builtin(FQN.of('CqrsQueryHandler'), () => {
   registry.defineContext('query');
   return defineHost<HandlerEntryOptions>({
-    fqn: FQN.of('QueryHandler'),
+    fqn: FQN.of('CqrsQueryHandler'),
     context: 'query',
     stereotype: 'query-handler',
   });
@@ -93,15 +93,15 @@ const queryHandlerDef = builtin(FQN.of('QueryHandler'), () => {
 
 /**
  * Marks a DTO class as a query: a question that only reads. Its fields carry the rules of
- * `@leyyo/core` (`@Field`), which `queries.ask` checks first.
+ * `@leyyo/core` (`@Field`), which `cqrsQueries.ask` checks first.
  * ```ts
- * @Query()
+ * @CqrsQuery()
  * export class GetOrder extends QueryDto<Order | undefined> {
  *   @Field('string') orderId!: string;
  * }
  * ```
  */
-export const Query = queryDef.factory((): UniversalDecorator<'class'> => (value, context) => {
+export const CqrsQuery = queryDef.factory((): UniversalDecorator<'class'> => (value, context) => {
   queryDef.decorate(undefined)(value, context);
   context.addInitializer(function (this: unknown) {
     stereotypes.$leyyo.mark(this as object, 'dto', { sub: 'query' });
@@ -111,7 +111,7 @@ export const Query = queryDef.factory((): UniversalDecorator<'class'> => (value,
 /**
  * The one handler of a query class, created by the container like a service:
  * ```ts
- * @QueryHandler(GetOrder)
+ * @CqrsQueryHandler(GetOrder)
  * export class GetOrderHandler implements QueryExecutor<GetOrder> {
  *   private readonly _orders = inject(OrderRepo);
  *   execute(query: GetOrder): Promise<Order | undefined> { return this._orders.find(query.orderId); }
@@ -119,7 +119,7 @@ export const Query = queryDef.factory((): UniversalDecorator<'class'> => (value,
  * ```
  * A query with no handler, or with two, fails the start of the application.
  */
-export const QueryHandler = queryHandlerDef.factory(
+export const CqrsQueryHandler = queryHandlerDef.factory(
   <Q extends QueryDto<unknown>>(
     query: abstract new () => Q,
   ): ((
@@ -128,7 +128,7 @@ export const QueryHandler = queryHandlerDef.factory(
   ) => void) => queryHandlerDef.decorate({ message: query }),
 );
 
-class QueryPoolImpl implements QueryPool {
+class CqrsQueryPoolImpl implements CqrsQueryPool {
   /** The bus; the lifecycle mounts it. */
   readonly bus = new CqrsBus({
     kind: 'query',
@@ -165,15 +165,15 @@ class QueryPoolImpl implements QueryPool {
 }
 
 /** The queries of the process. */
-export const queries: QueryPool = new QueryPoolImpl();
+export const cqrsQueries: CqrsQueryPool = new CqrsQueryPoolImpl();
 
 /**
  * The bus of the queries, for the lifecycle.
  * @internal
  */
-export const queryBus: CqrsBus = (queries as QueryPoolImpl).bus;
+export const queryBus: CqrsBus = (cqrsQueries as CqrsQueryPoolImpl).bus;
 
 // Back to the start in a test: testResets.$testRun() of @leyyo/core.
-testResets.register('leyyo.cqrs.queries', () => {
-  queries.$testReset();
+testResets.register('leyyo.cqrs.cqrsQueries', () => {
+  cqrsQueries.$testReset();
 });

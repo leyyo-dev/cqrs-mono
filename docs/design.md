@@ -10,7 +10,7 @@ answer. Each class has exactly one handler, which the container creates like a s
 sourcing stays leyyo/common-mono's todo [15].
 Sagas (a business process over several services, one command per step, with compensating
 commands) live in leyyo/flow-mono (`@leyyo/flow-saga`, 2026-11-18; moved from leyyo/saga-mono on 2026-11-25): each step is sent with
-`commands.send`, so it may be routed through a transport of this repository.
+`cqrsCommands.send`, so it may be routed through a transport of this repository.
 
 The base package was `@leyyo/app-cqrs` of leyyo/app-mono (2026-11-13). It moved here on
 2026-11-14 (the user's decision), as `@leyyo/cqrs`, so the transports that carry a command to
@@ -18,21 +18,21 @@ another service live next to it; the old package is deleted, not deprecated.
 
 ## 2. Packages
 
-| Package             | Holds                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `@leyyo/cqrs`       | the decorators, the two buses (`commands`, `queries`), the start checks, the routes    |
-| `@leyyo/cqrs-queue` | the queue transport: `cqrsQueue` and `cqrsQueueWorker`, on `@leyyo/queue`              |
-| `@leyyo/cqrs-http`  | the HTTP transport: `cqrsHttp` on `@leyyo/http`, `cqrsHttpReceiver` on `@leyyo/server` |
+| Package             | Holds                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `@leyyo/cqrs`       | the decorators, the two buses (`cqrsCommands`, `cqrsQueries`), the start checks, the routes |
+| `@leyyo/cqrs-queue` | the queue transport: `cqrsQueue` and `cqrsQueueWorker`, on `@leyyo/queue`                   |
+| `@leyyo/cqrs-http`  | the HTTP transport: `cqrsHttp` on `@leyyo/http`, `cqrsHttpReceiver` on `@leyyo/server`      |
 
 ## 3. Decisions
 
-- `commands.send` and `queries.ask` stay the one call, wherever the handler is. The application
-  routes a class to a transport once, before the start (`commands.route(CreateOrder,
+- `cqrsCommands.send` and `cqrsQueries.ask` stay the one call, wherever the handler is. The application
+  routes a class to a transport once, before the start (`cqrsCommands.route(CreateOrder,
 transport)`); the sender's code does not change.
 - A routed call is validated on the sending side first (an invalid one never leaves) and again on
   the receiving side, which casts the JSON fields back into the class.
 - The start checks: a routed class needs no local handler; a class both routed and handled in one
-  service is `leyyo.cqrs.routed-and-handled`; every other `@Command` / `@Query` class still needs
+  service is `leyyo.cqrs.routed-and-handled`; every other `@CqrsCommand` / `@CqrsQuery` class still needs
   its handler.
 - Queries are routed the same way as commands; only a transport that brings an answer back
   carries them (`canCarryQueries`): HTTP does, a queue does not (`leyyo.cqrs.transport-kind`).
@@ -53,10 +53,10 @@ transport)`); the sender's code does not change.
   after a server error. What stays open is a crash or a lost lock between the handler and the end of
   the job; closing it needs the outcome in a store both pods read (a record in the command's own
   transaction, or an outbox for the reply), which the package does not have.
-- `route` takes a list of classes (the user, 2026-11-26), e.g. `commands.route([A, B], transport)`;
+- `route` takes a list of classes (the user, 2026-11-26), e.g. `cqrsCommands.route([A, B], transport)`;
   every class is checked before any is routed, and a whole contracts package is not routed at
   once, so what leaves a service stays visible in its code.
-- The receiving side never runs a handler itself: `commands.receive(Class, data)` runs it through
+- The receiving side never runs a handler itself: `cqrsCommands.receive(Class, data)` runs it through
   the bus, so validation, the transaction, the log line, the metrics and the span are the same as
   for a local call.
 - A queue carries no caller: `cqrsQueueWorker` trusts the publishers of its queue unless it is
@@ -72,7 +72,7 @@ transport)`); the sender's code does not change.
 - The endpoints run commands that change state, so they are never open: `serve` requires
   `authorize` (`leyyo.cqrs.http.no-authorize` without it), asked before every call (`false` is
   403), and a served class may name a permission of its own, asked of `permissionCheck` with no
-  fallback (403 without a security hook). A served class must be `@Command()` / `@Query()`
+  fallback (403 without a security hook). A served class must be `@CqrsCommand()` / `@CqrsQuery()`
   (`leyyo.cqrs.http.not-a-message`) and have its local handler at start
   (`leyyo.cqrs.http.no-handler`).
 - The maintenance of `@leyyo/server` never turns off a controller whose FQN is in Leyyo's scope

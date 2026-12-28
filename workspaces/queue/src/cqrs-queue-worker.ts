@@ -6,7 +6,7 @@ import {
   type AnyClass,
   type HandlerContext,
 } from '@leyyo/core';
-import { commands, type CommandDto } from '@leyyo/cqrs';
+import { cqrsCommands, type CommandDto } from '@leyyo/cqrs';
 import { OnJob, QUEUE_JOB, Worker } from '@leyyo/queue';
 import { cqrsQueueOptionsOf, REPLY_TO, type CqrsQueueTarget } from './cqrs-queue.ts';
 import { cqrsReplies } from './cqrs-queue-replies.ts';
@@ -60,7 +60,7 @@ export interface CqrsQueueWorkerOptions {
 
 /**
  * The worker of a queue of commands, in the service that handles them: every job of the queue
- * runs the local `@CommandHandler` of `command` through `commands.receive`, so the field rules,
+ * runs the local `@CqrsCommandHandler` of `command` through `cqrsCommands.receive`, so the field rules,
  * the transaction, the log line, the metrics and the span of `@leyyo/cqrs` apply; the job's
  * `dataVersion` reaches the handler (`execute(command, { dataVersion })`). With
  * `options.authorize`, it decides first (`false` is `ForbiddenError`); without it the publishers
@@ -127,7 +127,7 @@ export function cqrsQueueWorker(
       }
       const replyTo = job.headers[REPLY_TO];
       if (replyTo === undefined) {
-        await commands.receive(handled, data, { dataVersion: job.dataVersion, signal });
+        await cqrsCommands.receive(handled, data, { dataVersion: job.dataVersion, signal });
         return;
       }
       await cqrsReplies.run(
@@ -141,7 +141,7 @@ export function cqrsQueueWorker(
           // The job's own: a stop ends the wait for the reply queue too.
           signal: job.signal,
         },
-        () => commands.receive(handled, data, { dataVersion: job.dataVersion, signal }),
+        () => cqrsCommands.receive(handled, data, { dataVersion: job.dataVersion, signal }),
       );
     }
   }

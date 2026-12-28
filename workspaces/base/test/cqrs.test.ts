@@ -16,21 +16,21 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
-  Command,
+  CqrsCommand,
   CommandDto,
-  CommandHandler,
-  commands,
-  queries,
-  Query,
+  CqrsCommandHandler,
+  cqrsCommands,
+  cqrsQueries,
+  CqrsQuery,
   QueryDto,
-  QueryHandler,
+  CqrsQueryHandler,
   type CommandExecutor,
   type QueryExecutor,
 } from '@leyyo/cqrs';
 
 afterEach(() => {
-  commands.$testReset();
-  queries.$testReset();
+  cqrsCommands.$testReset();
+  cqrsQueries.$testReset();
   tracing.$testReset();
 });
 
@@ -40,12 +40,12 @@ describe('commands', () => {
     class OrderStore {
       readonly ids: string[] = [];
     }
-    @Command()
+    @CqrsCommand()
     class CreateOrder extends CommandDto<string> {
       @Field('string')
       customerId!: string;
     }
-    @CommandHandler(CreateOrder)
+    @CqrsCommandHandler(CreateOrder)
     class CreateOrderHandler implements CommandExecutor<CreateOrder> {
       private readonly _store = inject(OrderStore);
       execute(command: CreateOrder): string {
@@ -56,24 +56,24 @@ describe('commands', () => {
     }
     const lifecycle = testTool.lifecycle([OrderStore, CreateOrderHandler]);
     await lifecycle.start();
-    const result = commands.send(Object.assign(new CreateOrder(), { customerId: 'c1' }));
+    const result = cqrsCommands.send(Object.assign(new CreateOrder(), { customerId: 'c1' }));
     expectTypeOf(result).toEqualTypeOf<Promise<string>>();
     assert.equal(await result, 'o-c1');
-    assert.equal(commands.has(CreateOrder), true);
+    assert.equal(cqrsCommands.has(CreateOrder), true);
     assert.equal(stereotypes.of(CreateOrderHandler)?.kind, 'command-handler');
     testMatch.like(stereotypes.of(CreateOrder), { kind: 'dto', sub: 'command' });
     await lifecycle.stop();
-    assert.equal(commands.has(CreateOrder), false);
+    assert.equal(cqrsCommands.has(CreateOrder), false);
   });
 
   test('[cqrs-t14] a command that breaks its field rules never reaches the handler', async () => {
     const seen: string[] = [];
-    @Command()
+    @CqrsCommand()
     class RenameOrder extends CommandDto {
       @Field('string')
       name!: string;
     }
-    @CommandHandler(RenameOrder)
+    @CqrsCommandHandler(RenameOrder)
     class RenameOrderHandler implements CommandExecutor<RenameOrder> {
       execute(command: RenameOrder): void {
         seen.push(command.name);
@@ -82,14 +82,14 @@ describe('commands', () => {
     const lifecycle = testTool.lifecycle([RenameOrderHandler]);
     await lifecycle.start();
     const bad = Object.assign(new RenameOrder(), { name: { first: 'x' } });
-    await assert.rejects(commands.send(bad), ValidationError);
+    await assert.rejects(cqrsCommands.send(bad), ValidationError);
     testMatch.same(seen, []);
     await lifecycle.stop();
   });
 
   test('[cqrs-t15] a handler that asks for it runs inside the configured transaction', async () => {
     const steps: string[] = [];
-    commands.configure({
+    cqrsCommands.configure({
       transaction: async (work) => {
         steps.push('begin');
         try {
@@ -102,12 +102,12 @@ describe('commands', () => {
         }
       },
     });
-    @Command()
+    @CqrsCommand()
     class PayOrder extends CommandDto {
       @Field('boolean')
       isFailing!: boolean;
     }
-    @CommandHandler(PayOrder, { transaction: true })
+    @CqrsCommandHandler(PayOrder, { transaction: true })
     class PayOrderHandler implements CommandExecutor<PayOrder> {
       execute(command: PayOrder): void {
         steps.push('pay');
@@ -116,9 +116,9 @@ describe('commands', () => {
         }
       }
     }
-    @Command()
+    @CqrsCommand()
     class NoteOrder extends CommandDto {}
-    @CommandHandler(NoteOrder)
+    @CqrsCommandHandler(NoteOrder)
     class NoteOrderHandler implements CommandExecutor<NoteOrder> {
       execute(): void {
         steps.push('note');
@@ -126,21 +126,21 @@ describe('commands', () => {
     }
     const lifecycle = testTool.lifecycle([PayOrderHandler, NoteOrderHandler]);
     await lifecycle.start();
-    await commands.send(Object.assign(new PayOrder(), { isFailing: false }));
+    await cqrsCommands.send(Object.assign(new PayOrder(), { isFailing: false }));
     await assert.rejects(
-      commands.send(Object.assign(new PayOrder(), { isFailing: true })),
+      cqrsCommands.send(Object.assign(new PayOrder(), { isFailing: true })),
       DeveloperError,
     );
-    await commands.send(new NoteOrder());
+    await cqrsCommands.send(new NoteOrder());
     testMatch.same(steps, ['begin', 'pay', 'commit', 'begin', 'pay', 'rollback', 'note']);
     await lifecycle.stop();
   });
 
   test('[cqrs-t16] a command runs in the context of the caller; a native error comes back as a BaseError', async () => {
     const kinds: string[] = [];
-    @Command()
+    @CqrsCommand()
     class TouchOrder extends CommandDto {}
-    @CommandHandler(TouchOrder)
+    @CqrsCommandHandler(TouchOrder)
     class TouchOrderHandler implements CommandExecutor<TouchOrder> {
       execute(): void {
         kinds.push(asl.kind ?? '');
@@ -150,7 +150,7 @@ describe('commands', () => {
     const lifecycle = testTool.lifecycle([TouchOrderHandler]);
     await lifecycle.start();
     await assert.rejects(
-      runInScope('test', () => commands.send(new TouchOrder())),
+      runInScope('test', () => cqrsCommands.send(new TouchOrder())),
       BaseError,
     );
     testMatch.same(kinds, ['test']);
@@ -163,12 +163,12 @@ describe('queries', () => {
     interface Order {
       readonly id: string;
     }
-    @Query()
+    @CqrsQuery()
     class GetOrder extends QueryDto<Order | undefined> {
       @Field('string')
       orderId!: string;
     }
-    @QueryHandler(GetOrder)
+    @CqrsQueryHandler(GetOrder)
     class GetOrderHandler implements QueryExecutor<GetOrder> {
       execute(query: GetOrder): Promise<Order | undefined> {
         return Promise.resolve(query.orderId === 'o1' ? { id: 'o1' } : undefined);
@@ -176,18 +176,21 @@ describe('queries', () => {
     }
     const lifecycle = testTool.lifecycle([GetOrderHandler]);
     await lifecycle.start();
-    const answer = queries.ask(Object.assign(new GetOrder(), { orderId: 'o1' }));
+    const answer = cqrsQueries.ask(Object.assign(new GetOrder(), { orderId: 'o1' }));
     expectTypeOf(answer).toEqualTypeOf<Promise<Order | undefined>>();
     testMatch.same(await answer, { id: 'o1' });
-    assert.equal(await queries.ask(Object.assign(new GetOrder(), { orderId: 'o2' })), undefined);
-    await assert.rejects(queries.ask(new GetOrder()), ValidationError);
+    assert.equal(
+      await cqrsQueries.ask(Object.assign(new GetOrder(), { orderId: 'o2' })),
+      undefined,
+    );
+    await assert.rejects(cqrsQueries.ask(new GetOrder()), ValidationError);
     assert.equal(stereotypes.of(GetOrderHandler)?.kind, 'query-handler');
     await lifecycle.stop();
   });
 
   test('[cqrs-t66] a query never runs inside the configured transaction', async () => {
     const steps: string[] = [];
-    commands.configure({
+    cqrsCommands.configure({
       transaction: async (work) => {
         steps.push('begin');
         const result = await work();
@@ -195,17 +198,17 @@ describe('queries', () => {
         return result;
       },
     });
-    @Command()
+    @CqrsCommand()
     class ShipOrder extends CommandDto {}
-    @CommandHandler(ShipOrder, { transaction: true })
+    @CqrsCommandHandler(ShipOrder, { transaction: true })
     class ShipOrderHandler implements CommandExecutor<ShipOrder> {
       execute(): void {
         steps.push('ship');
       }
     }
-    @Query()
+    @CqrsQuery()
     class CountOrders extends QueryDto<number> {}
-    @QueryHandler(CountOrders)
+    @CqrsQueryHandler(CountOrders)
     class CountOrdersHandler implements QueryExecutor<CountOrders> {
       execute(): number {
         steps.push('count');
@@ -214,16 +217,16 @@ describe('queries', () => {
     }
     const lifecycle = testTool.lifecycle([ShipOrderHandler, CountOrdersHandler]);
     await lifecycle.start();
-    assert.equal(await queries.ask(new CountOrders()), 3);
-    await commands.send(new ShipOrder());
+    assert.equal(await cqrsQueries.ask(new CountOrders()), 3);
+    await cqrsCommands.send(new ShipOrder());
     testMatch.same(steps, ['count', 'begin', 'ship', 'commit']);
     await lifecycle.stop();
   });
 
   test('[cqrs-t18] a command is not a query: asking it is a developer error', async () => {
-    @Command()
+    @CqrsCommand()
     class CloseOrder extends CommandDto {}
-    @CommandHandler(CloseOrder)
+    @CqrsCommandHandler(CloseOrder)
     class CloseOrderHandler implements CommandExecutor<CloseOrder> {
       execute(): void {
         // nothing to do
@@ -232,7 +235,7 @@ describe('queries', () => {
     const lifecycle = testTool.lifecycle([CloseOrderHandler]);
     await lifecycle.start();
     const error = (await testTool.rejectionOf(
-      queries.ask(new CloseOrder() as QueryDto<void>),
+      cqrsQueries.ask(new CloseOrder() as QueryDto<void>),
     )) as DeveloperError;
     assert.equal(error.code, 'leyyo.cqrs.unknown-message');
     await lifecycle.stop();
@@ -241,15 +244,15 @@ describe('queries', () => {
 
 describe('checks at start', () => {
   test('[cqrs-t19] two handlers of one command fail the start', async () => {
-    @Command()
+    @CqrsCommand()
     class ShipOrder extends CommandDto {}
-    @CommandHandler(ShipOrder)
+    @CqrsCommandHandler(ShipOrder)
     class ShipOrderHandler implements CommandExecutor<ShipOrder> {
       execute(): void {
         // nothing to do
       }
     }
-    @CommandHandler(ShipOrder)
+    @CqrsCommandHandler(ShipOrder)
     class ShipOrderAgainHandler implements CommandExecutor<ShipOrder> {
       execute(): void {
         // nothing to do
@@ -259,17 +262,17 @@ describe('checks at start', () => {
       testTool.lifecycle([ShipOrderHandler, ShipOrderAgainHandler]).start(),
     )) as DeveloperError;
     assert.equal(error.code, 'leyyo.cqrs.duplicate-handler');
-    assert.equal(commands.has(ShipOrder), false);
+    assert.equal(cqrsCommands.has(ShipOrder), false);
   });
 
   test('[cqrs-t20] a command or a query without a handler fails the start', async () => {
-    @Command()
+    @CqrsCommand()
     class ArchiveOrder extends CommandDto {}
     const error = (await testTool.rejectionOf(testTool.lifecycle([]).start())) as DeveloperError;
     assert.equal(error.code, 'leyyo.cqrs.no-handler');
     testMatch.same(error.params['messages'], [ArchiveOrder.name]);
-    commands.$testReset();
-    @Query()
+    cqrsCommands.$testReset();
+    @CqrsQuery()
     class CountOrders extends QueryDto<number> {}
     const second = (await testTool.rejectionOf(testTool.lifecycle([]).start())) as DeveloperError;
     assert.equal(second.code, 'leyyo.cqrs.no-handler');
@@ -278,7 +281,7 @@ describe('checks at start', () => {
 
   test('[cqrs-t21] a handler of a class that is not a command fails the start', async () => {
     class PlainOrder extends CommandDto {}
-    @CommandHandler(PlainOrder)
+    @CqrsCommandHandler(PlainOrder)
     class PlainOrderHandler implements CommandExecutor<PlainOrder> {
       execute(): void {
         // nothing to do
@@ -291,9 +294,9 @@ describe('checks at start', () => {
   });
 
   test('[cqrs-t22] a transactional handler without a configured transaction fails the start', async () => {
-    @Command()
+    @CqrsCommand()
     class RefundOrder extends CommandDto {}
-    @CommandHandler(RefundOrder, { transaction: true })
+    @CqrsCommandHandler(RefundOrder, { transaction: true })
     class RefundOrderHandler implements CommandExecutor<RefundOrder> {
       execute(): void {
         // nothing to do
@@ -306,11 +309,13 @@ describe('checks at start', () => {
   });
 
   test('[cqrs-t23] sending before the start, or a plain object, is a developer error', async () => {
-    @Command()
+    @CqrsCommand()
     class HoldOrder extends CommandDto {}
-    const early = (await testTool.rejectionOf(commands.send(new HoldOrder()))) as DeveloperError;
+    const early = (await testTool.rejectionOf(
+      cqrsCommands.send(new HoldOrder()),
+    )) as DeveloperError;
     assert.equal(early.code, 'leyyo.cqrs.unknown-message');
-    @CommandHandler(HoldOrder)
+    @CqrsCommandHandler(HoldOrder)
     class HoldOrderHandler implements CommandExecutor<HoldOrder> {
       execute(): void {
         // nothing to do
@@ -318,16 +323,16 @@ describe('checks at start', () => {
     }
     const lifecycle = testTool.lifecycle([HoldOrderHandler]);
     await lifecycle.start();
-    const plain = (await testTool.rejectionOf(commands.send({}))) as DeveloperError;
+    const plain = (await testTool.rejectionOf(cqrsCommands.send({}))) as DeveloperError;
     assert.equal(plain.code, 'leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });
 
   test('[cqrs-t24] a handler without execute fails the start', async () => {
-    @Command()
+    @CqrsCommand()
     class LockOrder extends CommandDto {}
     // Only the type check is bypassed here, to reach the check at start.
-    const decorate = CommandHandler(LockOrder) as unknown as (
+    const decorate = CqrsCommandHandler(LockOrder) as unknown as (
       value: AnyClass,
       context: ClassDecoratorContext,
     ) => void;
@@ -352,12 +357,12 @@ describe('traces', () => {
       inject: () => undefined,
       activeIds: () => undefined,
     });
-    @Command()
+    @CqrsCommand()
     class MergeOrders extends CommandDto {
       @Field('string')
       into!: string;
     }
-    @CommandHandler(MergeOrders)
+    @CqrsCommandHandler(MergeOrders)
     class MergeOrdersHandler implements CommandExecutor<MergeOrders> {
       execute(): void {
         // nothing to do
@@ -366,8 +371,8 @@ describe('traces', () => {
     const lifecycle = testTool.lifecycle([MergeOrdersHandler]);
     await lifecycle.start();
     await runInScope('test', async () => {
-      await commands.send(Object.assign(new MergeOrders(), { into: 'o1' }));
-      await commands.send(new MergeOrders()).catch(() => undefined);
+      await cqrsCommands.send(Object.assign(new MergeOrders(), { into: 'o1' }));
+      await cqrsCommands.send(new MergeOrders()).catch(() => undefined);
     });
     testMatch.same(spans, ['command MergeOrders:ok', 'command MergeOrders:ValidationError']);
     await lifecycle.stop();

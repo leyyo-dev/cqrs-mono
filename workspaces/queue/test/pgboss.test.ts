@@ -1,7 +1,13 @@
 import { afterAll, describe, test, vi } from 'vitest';
 import { Field } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
+import {
+  CqrsCommand,
+  CommandDto,
+  CqrsCommandHandler,
+  cqrsCommands,
+  type CommandExecutor,
+} from '@leyyo/cqrs';
 import { queues, workers } from '@leyyo/queue';
 import { QueuePgboss } from '@leyyo/queue-pgboss';
 import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
@@ -30,7 +36,7 @@ const server: SqlPostgresOptions | undefined =
 const schema = `cqrs_${String(Date.now())}`;
 
 const Sent = (() => {
-  @Command()
+  @CqrsCommand()
   class ShipOrder extends CommandDto {
     @Field('string')
     orderId!: string;
@@ -39,7 +45,7 @@ const Sent = (() => {
 })();
 
 const Handled = (() => {
-  @Command()
+  @CqrsCommand()
   class ShipOrder extends CommandDto {
     @Field('string')
     orderId!: string;
@@ -49,7 +55,7 @@ const Handled = (() => {
 
 const shipped: string[] = [];
 
-@CommandHandler(Handled)
+@CqrsCommandHandler(Handled)
 class ShipOrderHandler implements CommandExecutor<InstanceType<typeof Handled>> {
   execute(command: InstanceType<typeof Handled>): void {
     shipped.push(command.orderId);
@@ -82,13 +88,13 @@ describe.skipIf(server === undefined)('pg-boss', () => {
       })
       .attach();
     await queue.connect();
-    commands.route(Sent, cqrsQueue('orders.ship-order'));
+    cqrsCommands.route(Sent, cqrsQueue('orders.ship-order'));
     const worker = cqrsQueueWorker(Handled, 'orders.ship-order');
     const lifecycle = testTool.lifecycle([ShipOrderHandler]);
     await lifecycle.start();
     try {
       await workers.mount({ workers: [worker] });
-      await commands.send(Object.assign(new Sent(), { orderId: 'o-9' }));
+      await cqrsCommands.send(Object.assign(new Sent(), { orderId: 'o-9' }));
       await vi.waitFor(
         () => {
           testMatch.same(shipped, ['o-9']);
@@ -101,7 +107,7 @@ describe.skipIf(server === undefined)('pg-boss', () => {
       await queue.close();
       workers.$testReset();
       queues.$testReset();
-      commands.$testReset();
+      cqrsCommands.$testReset();
     }
   }, 20_000);
 });

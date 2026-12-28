@@ -4,14 +4,14 @@ import type { DeveloperError } from '@leyyo/core';
 import { ConflictError, Field, ValidationError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
-  Command,
+  CqrsCommand,
   CommandDto,
-  CommandHandler,
-  commands,
-  queries,
-  Query,
+  CqrsCommandHandler,
+  cqrsCommands,
+  cqrsQueries,
+  CqrsQuery,
   QueryDto,
-  QueryHandler,
+  CqrsQueryHandler,
   type CommandExecutor,
   type CqrsCall,
   type CqrsTransport,
@@ -19,8 +19,8 @@ import {
 } from '@leyyo/cqrs';
 
 afterEach(() => {
-  commands.$testReset();
-  queries.$testReset();
+  cqrsCommands.$testReset();
+  cqrsQueries.$testReset();
 });
 
 /** A transport that keeps what it is given and answers `answer`. */
@@ -41,52 +41,52 @@ class FakeTransport implements CqrsTransport {
 
 describe('routes', () => {
   test('[cqrs-t28] a routed command is validated and handed to its transport, without a handler here', async () => {
-    @Command()
+    @CqrsCommand()
     class CreateInvoice extends CommandDto<string> {
       @Field('string')
       orderId!: string;
     }
     const transport = new FakeTransport(false, () => Promise.resolve('job-1'));
-    commands.route(CreateInvoice, transport);
-    assert.equal(commands.isRouted(CreateInvoice), true);
+    cqrsCommands.route(CreateInvoice, transport);
+    assert.equal(cqrsCommands.isRouted(CreateInvoice), true);
     const lifecycle = testTool.lifecycle([]);
     await lifecycle.start();
     assert.equal(
-      await commands.send(Object.assign(new CreateInvoice(), { orderId: 'o1' })),
+      await cqrsCommands.send(Object.assign(new CreateInvoice(), { orderId: 'o1' })),
       'job-1',
     );
     await assert.rejects(
-      commands.send(Object.assign(new CreateInvoice(), { orderId: { first: 'x' } })),
+      cqrsCommands.send(Object.assign(new CreateInvoice(), { orderId: { first: 'x' } })),
       ValidationError,
     );
     assert.equal(transport.sent.length, 1);
     assert.ok(transport.sent[0]?.message instanceof CreateInvoice);
     testMatch.like(transport.sent[0].message, { orderId: 'o1' });
     testMatch.same(transport.sent[0].call, { name: 'CreateInvoice', isQuery: false });
-    assert.equal(commands.has(CreateInvoice), false);
+    assert.equal(cqrsCommands.has(CreateInvoice), false);
     await lifecycle.stop();
   });
 
   test('[cqrs-t29] what the transport throws comes back to the sender', async () => {
-    @Command()
+    @CqrsCommand()
     class VoidInvoice extends CommandDto {}
-    commands.route(
+    cqrsCommands.route(
       VoidInvoice,
       new FakeTransport(false, () => Promise.reject(new ConflictError('Invoice is paid'))),
     );
-    await assert.rejects(commands.send(new VoidInvoice()), ConflictError);
+    await assert.rejects(cqrsCommands.send(new VoidInvoice()), ConflictError);
   });
 
   test('[cqrs-t30] a command both routed and handled here fails the start', async () => {
-    @Command()
+    @CqrsCommand()
     class SendInvoice extends CommandDto {}
-    @CommandHandler(SendInvoice)
+    @CqrsCommandHandler(SendInvoice)
     class SendInvoiceHandler implements CommandExecutor<SendInvoice> {
       execute(): void {
         // nothing to do
       }
     }
-    commands.route(SendInvoice, new FakeTransport(false, () => Promise.resolve(undefined)));
+    cqrsCommands.route(SendInvoice, new FakeTransport(false, () => Promise.resolve(undefined)));
     const error = (await testTool.rejectionOf(() =>
       testTool.lifecycle([SendInvoiceHandler]).start(),
     )) as DeveloperError;
@@ -103,87 +103,93 @@ describe('routes', () => {
     class PlainInvoice extends CommandDto {}
     const transport = new FakeTransport(false, () => Promise.resolve(undefined));
     const plain = (await testTool.rejectionOf(() => {
-      commands.route(PlainInvoice, transport);
+      cqrsCommands.route(PlainInvoice, transport);
     })) as DeveloperError;
     assert.equal(plain.code, 'leyyo.cqrs.not-a-message');
-    @Command()
+    @CqrsCommand()
     class MergeInvoices extends CommandDto {}
-    commands.route(MergeInvoices, transport);
+    cqrsCommands.route(MergeInvoices, transport);
     const twice = (await testTool.rejectionOf(() => {
-      commands.route(MergeInvoices, transport);
+      cqrsCommands.route(MergeInvoices, transport);
     })) as DeveloperError;
     assert.equal(twice.code, 'leyyo.cqrs.duplicate-route');
   });
 
   test('[cqrs-t32] a query goes only through a transport that answers', async () => {
-    @Query()
+    @CqrsQuery()
     class CountInvoices extends QueryDto<number> {
       @Field('string')
       customerId!: string;
     }
     const error = (await testTool.rejectionOf(() => {
-      queries.route(CountInvoices, new FakeTransport(false, () => Promise.resolve(undefined)));
+      cqrsQueries.route(CountInvoices, new FakeTransport(false, () => Promise.resolve(undefined)));
     })) as DeveloperError;
     assert.equal(error.code, 'leyyo.cqrs.transport-kind');
     const transport = new FakeTransport(true, () => Promise.resolve(3));
-    queries.route(CountInvoices, transport);
+    cqrsQueries.route(CountInvoices, transport);
     const lifecycle = testTool.lifecycle([]);
     await lifecycle.start();
-    assert.equal(await queries.ask(Object.assign(new CountInvoices(), { customerId: 'c1' })), 3);
+    assert.equal(
+      await cqrsQueries.ask(Object.assign(new CountInvoices(), { customerId: 'c1' })),
+      3,
+    );
     testMatch.same(transport.sent[0]?.call, { name: 'CountInvoices', isQuery: true });
     await lifecycle.stop();
   });
 
   test('[cqrs-t33] a received message runs its local handler with its fields cast and validated', async () => {
     const seen: unknown[] = [];
-    @Command()
+    @CqrsCommand()
     class PayInvoice extends CommandDto<string> {
       @Field('string')
       invoiceId!: string;
       @Field('leyyo.core.Integer')
       amount!: number;
     }
-    @CommandHandler(PayInvoice)
+    @CqrsCommandHandler(PayInvoice)
     class PayInvoiceHandler implements CommandExecutor<PayInvoice> {
       execute(command: PayInvoice): string {
         seen.push(command);
         return `paid ${command.invoiceId}`;
       }
     }
-    @Query()
+    @CqrsQuery()
     class FindInvoice extends QueryDto<string> {
       @Field('string')
       invoiceId!: string;
     }
-    @QueryHandler(FindInvoice)
+    @CqrsQueryHandler(FindInvoice)
     class FindInvoiceHandler implements QueryExecutor<FindInvoice> {
       execute(query: FindInvoice): string {
         return `invoice ${query.invoiceId}`;
       }
     }
-    @Command()
+    @CqrsCommand()
     class ElsewhereInvoice extends CommandDto {}
-    commands.route(ElsewhereInvoice, new FakeTransport(false, () => Promise.resolve(undefined)));
+    cqrsCommands.route(
+      ElsewhereInvoice,
+      new FakeTransport(false, () => Promise.resolve(undefined)),
+    );
     const lifecycle = testTool.lifecycle([PayInvoiceHandler, FindInvoiceHandler]);
     await lifecycle.start();
-    assert.equal(await commands.receive(PayInvoice, { invoiceId: 'i1', amount: 5 }), 'paid i1');
+    assert.equal(await cqrsCommands.receive(PayInvoice, { invoiceId: 'i1', amount: 5 }), 'paid i1');
     assert.ok(seen[0] instanceof PayInvoice);
     await assert.rejects(
-      commands.receive(PayInvoice, { invoiceId: 'i1', amount: 'five' }),
+      cqrsCommands.receive(PayInvoice, { invoiceId: 'i1', amount: 'five' }),
       ValidationError,
     );
-    assert.equal(await queries.receive(FindInvoice, { invoiceId: 'i2' }), 'invoice i2');
+    assert.equal(await cqrsQueries.receive(FindInvoice, { invoiceId: 'i2' }), 'invoice i2');
     const routed = (await testTool.rejectionOf(() =>
-      commands.receive(ElsewhereInvoice, {}),
+      cqrsCommands.receive(ElsewhereInvoice, {}),
     )) as DeveloperError;
     assert.equal(routed.code, 'leyyo.cqrs.unknown-message');
     await lifecycle.stop();
   });
 
   test('[cqrs-t56] a message without a handler names the call that got it: send, ask or receive', async () => {
-    @Command()
+    @CqrsCommand()
     class OpenLedger extends CommandDto {}
-    @CommandHandler(OpenLedger)
+    @CqrsCommandHandler(OpenLedger)
     class OpenLedgerHandler implements CommandExecutor<OpenLedger> {
       execute(): void {
         // nothing to do
@@ -192,65 +198,76 @@ describe('routes', () => {
     const lifecycle = testTool.lifecycle([OpenLedgerHandler]);
     await lifecycle.start();
     // Declared after the start, so neither has a handler or a route.
-    @Command()
+    @CqrsCommand()
     class CloseLedger extends CommandDto {}
-    @Query()
+    @CqrsQuery()
     class CountLedgers extends QueryDto<number> {}
-    const sent = (await testTool.rejectionOf(commands.send(new CloseLedger()))) as DeveloperError;
+    const sent = (await testTool.rejectionOf(
+      cqrsCommands.send(new CloseLedger()),
+    )) as DeveloperError;
     const received = (await testTool.rejectionOf(() =>
-      commands.receive(CloseLedger, {}),
+      cqrsCommands.receive(CloseLedger, {}),
     )) as DeveloperError;
-    const asked = (await testTool.rejectionOf(queries.ask(new CountLedgers()))) as DeveloperError;
+    const asked = (await testTool.rejectionOf(
+      cqrsQueries.ask(new CountLedgers()),
+    )) as DeveloperError;
     const answered = (await testTool.rejectionOf(() =>
-      queries.receive(CountLedgers, {}),
+      cqrsQueries.receive(CountLedgers, {}),
     )) as DeveloperError;
-    assert.equal(sent.message, 'commands.send got CloseLedger, which has no command handler');
+    assert.equal(sent.message, 'cqrsCommands.send got CloseLedger, which has no command handler');
     assert.equal(
       received.message,
-      'commands.receive got CloseLedger, which has no command handler',
+      'cqrsCommands.receive got CloseLedger, which has no command handler',
     );
-    assert.equal(asked.message, 'queries.ask got CountLedgers, which has no query handler');
-    assert.equal(answered.message, 'queries.receive got CountLedgers, which has no query handler');
+    assert.equal(asked.message, 'cqrsQueries.ask got CountLedgers, which has no query handler');
+    assert.equal(
+      answered.message,
+      'cqrsQueries.receive got CountLedgers, which has no query handler',
+    );
     for (const error of [sent, received, asked, answered]) {
       assert.equal(error.code, 'leyyo.cqrs.unknown-message');
     }
     testMatch.like(received.params, {
-      hint: testMatch.text(/^commands\.receive takes a @Command\(\) class/),
+      hint: testMatch.text(/^cqrsCommands\.receive takes a @CqrsCommand\(\) class/),
       fix: testMatch.text('send CloseLedger to the service that handles it'),
     });
     await lifecycle.stop();
   });
 
   test('[cqrs-t58] route takes a list: each class goes to the transport, a class twice is refused', () => {
-    @Command()
+    @CqrsCommand()
     class OpenTicket extends CommandDto<string> {
       @Field('string')
       title!: string;
     }
-    @Command()
+    @CqrsCommand()
     class CloseTicket extends CommandDto {
       @Field('string')
       id!: string;
     }
-    @Query()
+    @CqrsQuery()
     class FindTicket extends QueryDto<string> {
       @Field('string')
       id!: string;
     }
     const transport = new FakeTransport(true, () => Promise.resolve(null));
-    commands.route([OpenTicket, CloseTicket], transport);
-    queries.route([FindTicket], transport);
+    cqrsCommands.route([OpenTicket, CloseTicket], transport);
+    cqrsQueries.route([FindTicket], transport);
     assert.deepEqual(
-      [commands.isRouted(OpenTicket), commands.isRouted(CloseTicket), queries.isRouted(FindTicket)],
+      [
+        cqrsCommands.isRouted(OpenTicket),
+        cqrsCommands.isRouted(CloseTicket),
+        cqrsQueries.isRouted(FindTicket),
+      ],
       [true, true, true],
     );
     assert.throws(
       () => {
-        commands.route([CloseTicket], transport);
+        cqrsCommands.route([CloseTicket], transport);
       },
       (e: unknown) => (e as DeveloperError).code === 'leyyo.cqrs.duplicate-route',
     );
-    @Command()
+    @CqrsCommand()
     class ReopenTicket extends CommandDto {
       @Field('string')
       id!: string;
@@ -258,14 +275,14 @@ describe('routes', () => {
     // All or none: a wrong class in the list routes none of the others.
     assert.throws(
       () => {
-        commands.route([ReopenTicket, CloseTicket], transport);
+        cqrsCommands.route([ReopenTicket, CloseTicket], transport);
       },
       (e: unknown) => (e as DeveloperError).code === 'leyyo.cqrs.duplicate-route',
     );
-    assert.equal(commands.isRouted(ReopenTicket), false);
+    assert.equal(cqrsCommands.isRouted(ReopenTicket), false);
     assert.throws(
       () => {
-        commands.route([ReopenTicket, ReopenTicket], transport);
+        cqrsCommands.route([ReopenTicket, ReopenTicket], transport);
       },
       (e: unknown) => (e as DeveloperError).code === 'leyyo.cqrs.duplicate-route',
     );

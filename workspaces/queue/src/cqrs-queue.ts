@@ -103,10 +103,10 @@ class CqrsQueueTransport implements CqrsTransport {
 }
 
 /**
- * The transport of commands through a job queue: `commands.route(CreateOrder,
+ * The transport of commands through a job queue: `cqrsCommands.route(CreateOrder,
  * cqrsQueue('orders.create-order'))` adds every `CreateOrder` sent as a job of that queue, with
  * its fields as JSON, on the `main` connection (or `{ queue, connection, job }`, `job.headers` for
- * own headers of every job, e.g. the sender's name for `authorize`). `commands.send`
+ * own headers of every job, e.g. the sender's name for `authorize`). `cqrsCommands.send`
  * then resolves with the id of the job, once it is added; the handler runs later, in the service
  * whose `cqrsQueueWorker` takes the queue, and its result goes nowhere, or, with `reply`, to the
  * reply queue, named by that job id (`cqrsQueueReplies`). The job keeps the

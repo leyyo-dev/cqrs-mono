@@ -17,20 +17,20 @@ nothing around the handler: the `ValidationPipe` runs on controllers, not on the
 built in code is never checked; there is no transaction, no log line, no metric and no span. Teams
 write a base handler class or wrap the bus by hand, and each team does it differently.
 
-**What Leyyo offers.** `commands.send` and `queries.ask` validate the message with the field rules
+**What Leyyo offers.** `cqrsCommands.send` and `cqrsQueries.ask` validate the message with the field rules
 of its class, run the handler (inside the application's transaction when the handler asks for
 one), write one log line, count the call and open a span:
 
 ```ts
-commands.configure({ transaction: (work) => database.transaction(work) });
+cqrsCommands.configure({ transaction: (work) => database.transaction(work) });
 
-@Command()
+@CqrsCommand()
 export class CreateOrder extends CommandDto<string> {
   @Field('string')
   customerId!: string;
 }
 
-@CommandHandler(CreateOrder, { transaction: true })
+@CqrsCommandHandler(CreateOrder, { transaction: true })
 export class CreateOrderHandler implements CommandExecutor<CreateOrder> {
   private readonly _orders = inject(OrderRepo);
   async execute(command: CreateOrder): Promise<string> {
@@ -38,7 +38,7 @@ export class CreateOrderHandler implements CommandExecutor<CreateOrder> {
   }
 }
 
-const id = await commands.send(Object.assign(new CreateOrder(), { customerId: 'c-1' }));
+const id = await cqrsCommands.send(Object.assign(new CreateOrder(), { customerId: 'c-1' }));
 ```
 
 **What it brings.**
@@ -48,7 +48,7 @@ const id = await commands.send(Object.assign(new CreateOrder(), { customerId: 'c
   the query pair) show on `/infra/metrics` once `@leyyo/app-infra` is imported; with
   `@leyyo/app-otel` every call is a span `command CreateOrder`, a child of the caller's span.
 - The transaction is one flag on the handler, not code in it; queries never take part in one.
-- `CommandDto<R>` carries the result type, so `commands.send` returns `string` here and
+- `CommandDto<R>` carries the result type, so `cqrsCommands.send` returns `string` here and
   `CommandExecutor<C>` checks the handler's `execute` against it.
 
 **Why it is shaped this way.** The package opens no transaction itself: the application says once
@@ -66,8 +66,8 @@ the first call, maybe days later.
 **In NestJS.** `@nestjs/cqrs` throws `CommandHandlerNotFoundException` when the command is
 executed. A second handler for one class silently replaces the first.
 
-**What Leyyo offers.** After the bootstrap hooks the lifecycle checks every `@Command()` and
-`@Query()` class and every handler, and refuses to start with a `DeveloperError`:
+**What Leyyo offers.** After the bootstrap hooks the lifecycle checks every `@CqrsCommand()` and
+`@CqrsQuery()` class and every handler, and refuses to start with a `DeveloperError`:
 `leyyo.cqrs.no-handler`, `duplicate-handler`, `not-a-message`, `no-execute`, or `no-transaction`
 when a handler asks for a transaction and none is configured. Each error carries a `fix` with the
 code to write.
@@ -90,19 +90,19 @@ there, each with its own validation and error handling.
 inside, `ClientProxy.send` / `emit` to another service. Moving a handler means rewriting the
 callers, and the command is no longer validated on the sending side unless the team adds it.
 
-**What Leyyo offers.** The caller keeps calling `commands.send`. The application routes the class
+**What Leyyo offers.** The caller keeps calling `cqrsCommands.send`. The application routes the class
 to a transport once, before the start; the class itself comes from the handling service's
 `{name}-contracts` package:
 
 ```ts
-import { commands, queries } from '@leyyo/cqrs';
+import { cqrsCommands, cqrsQueries } from '@leyyo/cqrs';
 import { cqrsHttp } from '@leyyo/cqrs-http';
 import { cqrsQueue } from '@leyyo/cqrs-queue';
 import { CreateOrder, GetOrder, ShipOrder } from '@leyyo/orders-contracts';
 
-commands.route(ShipOrder, cqrsQueue('orders.ship-order')); // send answers the id of the job
-commands.route(CreateOrder, cqrsHttp('orders')); // send answers what the handler returned
-queries.route(GetOrder, cqrsHttp('orders'));
+cqrsCommands.route(ShipOrder, cqrsQueue('orders.ship-order')); // send answers the id of the job
+cqrsCommands.route(CreateOrder, cqrsHttp('orders')); // send answers what the handler returned
+cqrsQueries.route(GetOrder, cqrsHttp('orders'));
 ```
 
 **What it brings.**
@@ -117,7 +117,7 @@ queries.route(GetOrder, cqrsHttp('orders'));
   routed to a queue `leyyo.cqrs.transport-kind`.
 
 **Why it is shaped this way.** The receiving side never runs a handler itself: it calls
-`commands.receive(Class, data)`, so validation, the transaction, the log line, the metrics and the
+`cqrsCommands.receive(Class, data)`, so validation, the transaction, the log line, the metrics and the
 span are the same as for a local call. A transport is any `CqrsTransport` (`tech`,
 `canCarryQueries`, `send`); only a transport that brings an answer back carries queries.
 
@@ -137,12 +137,12 @@ the bus are skipped unless repeated in the processor, and nothing asks who added
 runs every job through the local handler, and `authorize` decides first:
 
 ```ts
-import { commands } from '@leyyo/cqrs';
+import { cqrsCommands } from '@leyyo/cqrs';
 import { cqrsQueue, cqrsQueueWorker } from '@leyyo/cqrs-queue';
 import { ShipOrder } from '@leyyo/orders-contracts';
 
 // the sending service
-commands.route(
+cqrsCommands.route(
   ShipOrder,
   cqrsQueue({ queue: 'orders.ship-order', job: { headers: { Caller: 'sales-service' } } }),
 );
@@ -267,7 +267,7 @@ it comes.
 
 **What Leyyo offers.** `cqrsQueue({ queue, reply: 'payments.replies' })`: the worker of the other
 service answers on the reply queue with the result or the refusal, named by the job id that
-`commands.send` answered; `cqrsQueueReplies('payments.replies', handle)` hands each reply to the
+`cqrsCommands.send` answered; `cqrsQueueReplies('payments.replies', handle)` hands each reply to the
 sending service on whichever pod takes it. A refusal is answered once and not tried again; a
 runtime failure is tried again first. The same round trip runs on the memory queue, BullMQ
 (`ly-redis`) and SQS (`ly-elasticmq`).
@@ -284,8 +284,8 @@ of a pod that stopped is lost.
 **Situation.** A service sends ten commands of another service's contracts and routes each one
 with the same transport.
 
-**What Leyyo offers.** `commands.route([CreateOrder, CancelOrder, ShipOrder], cqrsHttp('orders'))`
-and `queries.route([...], transport)`: one call per transport, each class checked and refused
+**What Leyyo offers.** `cqrsCommands.route([CreateOrder, CancelOrder, ShipOrder], cqrsHttp('orders'))`
+and `cqrsQueries.route([...], transport)`: one call per transport, each class checked and refused
 twice as before.
 
 **What it brings.** Short setup, with what leaves the service still named in its code.
@@ -294,7 +294,7 @@ twice as before.
 
 ## At parity with NestJS
 
-- `@Command` / `@Query` with one handler each, and the two buses: `@nestjs/cqrs` has the same
+- `@CqrsCommand` / `@CqrsQuery` with one handler each, and the two buses: `@nestjs/cqrs` has the same
   shape (`@CommandHandler`, `@QueryHandler`, `CommandBus`, `QueryBus`).
 - Events: Leyyo has no event bus in this package on purpose. A handler publishes through the
   outbox of an entity (in the same transaction), a broker producer of leyyo/broker-mono, or

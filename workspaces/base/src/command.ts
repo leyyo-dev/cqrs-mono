@@ -23,9 +23,9 @@ declare const COMMAND_RESULT: unique symbol;
 /**
  * The base of a command class; its type argument is what the handler returns, at most one value
  * (the id of a new record) or nothing: `class CreateOrder extends CommandDto<string>`. It has no
- * fields and no code; it only lets `commands.send` know the result type.
+ * fields and no code; it only lets `cqrsCommands.send` know the result type.
  */
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- R is a phantom type: it only carries the result type to commands.send
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- R is a phantom type: it only carries the result type to cqrsCommands.send
 export abstract class CommandDto<R = void> {
   declare readonly [COMMAND_RESULT]?: R;
 }
@@ -45,17 +45,17 @@ export interface CommandExecutor<C extends CommandDto<unknown>> {
   execute(command: C, received?: CqrsReceived): Promise<CommandResultOf<C>> | CommandResultOf<C>;
 }
 
-/** Options of `@CommandHandler`. */
-export interface CommandHandlerOptions {
+/** Options of `@CqrsCommandHandler`. */
+export interface CqrsCommandHandlerOptions {
   /**
-   * Runs the command inside the transaction of `commands.configure({ transaction })`; the
+   * Runs the command inside the transaction of `cqrsCommands.configure({ transaction })`; the
    * application fails to start when none is configured.
    */
   readonly transaction?: boolean;
 }
 
-/** Options of `commands.configure`. */
-export interface CommandOptions {
+/** Options of `cqrsCommands.configure`. */
+export interface CqrsCommandOptions {
   /**
    * How a transaction runs: it calls `work` inside one and commits when it resolves, rolls back
    * when it rejects. Used by the handlers with `{ transaction: true }`, e.g.
@@ -67,17 +67,17 @@ export interface CommandOptions {
 /** A command class, as `route` takes it. */
 type CommandClass = abstract new () => CommandDto<unknown>;
 
-/** The commands of the process: `await commands.send(createOrder)`. */
-export interface CommandPool {
+/** The commands of the process: `await cqrsCommands.send(createOrder)`. */
+export interface CqrsCommandPool {
   /** Sets how the transactional handlers run; call it before the application starts. */
-  configure(options: CommandOptions): void;
+  configure(options: CqrsCommandOptions): void;
   /**
    * Sends the commands of a class through a transport to the service that handles them, instead
-   * of a local handler: `commands.route(CreateOrder, cqrsQueue('orders.create-order'))`. Call it
+   * of a local handler: `cqrsCommands.route(CreateOrder, cqrsQueue('orders.create-order'))`. Call it
    * before the application starts; the class then needs no handler here, and one here fails the
    * start (`leyyo.cqrs.routed-and-handled`). A list routes each of its classes:
-   * `commands.route([CreateOrder, CancelOrder], cqrsHttp('orders'))`.
-   * @throws {DeveloperError} `leyyo.cqrs.not-a-message` for a class without `@Command()`,
+   * `cqrsCommands.route([CreateOrder, CancelOrder], cqrsHttp('orders'))`.
+   * @throws {DeveloperError} `leyyo.cqrs.not-a-message` for a class without `@CqrsCommand()`,
    * `leyyo.cqrs.duplicate-route` for a class routed twice.
    */
   route(command: CommandClass | readonly CommandClass[], transport: CqrsTransport): void;
@@ -113,14 +113,14 @@ export interface CommandPool {
   $testReset(): void;
 }
 
-const commandDef = builtin(FQN.of('Command'), () =>
-  registry.define({ fqn: FQN.of('Command'), targets: ['class'] }),
+const commandDef = builtin(FQN.of('CqrsCommand'), () =>
+  registry.define({ fqn: FQN.of('CqrsCommand'), targets: ['class'] }),
 );
 
-const commandHandlerDef = builtin(FQN.of('CommandHandler'), () => {
+const commandHandlerDef = builtin(FQN.of('CqrsCommandHandler'), () => {
   registry.defineContext('command');
   return defineHost<HandlerEntryOptions>({
-    fqn: FQN.of('CommandHandler'),
+    fqn: FQN.of('CqrsCommandHandler'),
     context: 'command',
     stereotype: 'command-handler',
   });
@@ -128,25 +128,27 @@ const commandHandlerDef = builtin(FQN.of('CommandHandler'), () => {
 
 /**
  * Marks a DTO class as a command: something to do, which may change state. Its fields carry the
- * rules of `@leyyo/core` (`@Field`), which `commands.send` checks first.
+ * rules of `@leyyo/core` (`@Field`), which `cqrsCommands.send` checks first.
  * ```ts
- * @Command()
+ * @CqrsCommand()
  * export class CreateOrder extends CommandDto<string> {
  *   @Field('string') customerId!: string;
  * }
  * ```
  */
-export const Command = commandDef.factory((): UniversalDecorator<'class'> => (value, context) => {
-  commandDef.decorate(undefined)(value, context);
-  context.addInitializer(function (this: unknown) {
-    stereotypes.$leyyo.mark(this as object, 'dto', { sub: 'command' });
-  });
-});
+export const CqrsCommand = commandDef.factory(
+  (): UniversalDecorator<'class'> => (value, context) => {
+    commandDef.decorate(undefined)(value, context);
+    context.addInitializer(function (this: unknown) {
+      stereotypes.$leyyo.mark(this as object, 'dto', { sub: 'command' });
+    });
+  },
+);
 
 /**
  * The one handler of a command class, created by the container like a service:
  * ```ts
- * @CommandHandler(CreateOrder)
+ * @CqrsCommandHandler(CreateOrder)
  * export class CreateOrderHandler implements CommandExecutor<CreateOrder> {
  *   private readonly _orders = inject(OrderRepo);
  *   async execute(command: CreateOrder): Promise<string> { ... }
@@ -154,17 +156,17 @@ export const Command = commandDef.factory((): UniversalDecorator<'class'> => (va
  * ```
  * A command with no handler, or with two, fails the start of the application.
  */
-export const CommandHandler = commandHandlerDef.factory(
+export const CqrsCommandHandler = commandHandlerDef.factory(
   <C extends CommandDto<unknown>>(
     command: abstract new () => C,
-    options: CommandHandlerOptions = {},
+    options: CqrsCommandHandlerOptions = {},
   ): ((
     value: abstract new (...args: never[]) => CommandExecutor<C>,
     context: ClassDecoratorContext,
   ) => void) => commandHandlerDef.decorate({ ...options, message: command }),
 );
 
-class CommandPoolImpl implements CommandPool {
+class CqrsCommandPoolImpl implements CqrsCommandPool {
   /** The bus; the lifecycle mounts it. */
   readonly bus = new CqrsBus({
     kind: 'command',
@@ -173,7 +175,7 @@ class CommandPoolImpl implements CommandPool {
     level: 'info',
   });
 
-  configure(options: CommandOptions): void {
+  configure(options: CqrsCommandOptions): void {
     this.bus.useTransaction(options.transaction);
   }
 
@@ -207,15 +209,15 @@ class CommandPoolImpl implements CommandPool {
 }
 
 /** The commands of the process. */
-export const commands: CommandPool = new CommandPoolImpl();
+export const cqrsCommands: CqrsCommandPool = new CqrsCommandPoolImpl();
 
 /**
  * The bus of the commands, for the lifecycle.
  * @internal
  */
-export const commandBus: CqrsBus = (commands as CommandPoolImpl).bus;
+export const commandBus: CqrsBus = (cqrsCommands as CqrsCommandPoolImpl).bus;
 
 // Back to the start in a test: testResets.$testRun() of @leyyo/core.
-testResets.register('leyyo.cqrs.commands', () => {
-  commands.$testReset();
+testResets.register('leyyo.cqrs.cqrsCommands', () => {
+  cqrsCommands.$testReset();
 });

@@ -12,7 +12,7 @@ import {
   type HandlerContext,
 } from '@leyyo/core';
 import { Post, Status } from '@leyyo/common-http';
-import { Command, commands, queries, Query } from '@leyyo/cqrs';
+import { CqrsCommand, cqrsCommands, cqrsQueries, CqrsQuery } from '@leyyo/cqrs';
 import {
   Controller,
   HTTP_REQUEST,
@@ -26,7 +26,7 @@ import { CqrsMessageNotFoundError } from './errors/cqrs-message-not-found.error.
 import { FQN } from './leyyo/namespace.ts';
 
 /**
- * A served class: the `@Command()` / `@Query()` class itself, or the class with the permission
+ * A served class: the `@CqrsCommand()` / `@CqrsQuery()` class itself, or the class with the permission
  * its caller needs besides `authorize` (`{ type: CancelOrder, permission: 'orders.cancel' }`).
  */
 export type CqrsHttpServedClass =
@@ -34,9 +34,9 @@ export type CqrsHttpServedClass =
 
 /** The commands and queries a service serves over HTTP. */
 export interface CqrsHttpServed {
-  /** `@Command()` classes with a `@CommandHandler` here. */
+  /** `@CqrsCommand()` classes with a `@CqrsCommandHandler` here. */
   readonly commands?: readonly CqrsHttpServedClass[];
-  /** `@Query()` classes with a `@QueryHandler` here. */
+  /** `@CqrsQuery()` classes with a `@CqrsQueryHandler` here. */
   readonly queries?: readonly CqrsHttpServedClass[];
 }
 
@@ -76,7 +76,7 @@ export interface CqrsHttpReceiver {
   /**
    * Serves the given commands and queries at `POST /leyyo/cqrs/commands/{Name}` and
    * `POST /leyyo/cqrs/queries/{Name}` below the context path, each run by its local handler
-   * through `commands.receive` / `queries.receive` (the field rules, the transaction, the log
+   * through `cqrsCommands.receive` / `cqrsQueries.receive` (the field rules, the transaction, the log
    * line, the metrics and the span of `@leyyo/cqrs`). Before the handler, `options.authorize`
    * decides (`false` is 403 `ForbiddenError`), then the class's own `permission`, when given,
    * is asked of `permissionCheck` of `@leyyo/core` with no fallback (without a security hook it
@@ -89,7 +89,7 @@ export interface CqrsHttpReceiver {
    * application fails when a served class has no local handler. It gives the controller class
    * (for `httpServer.mount({ controllers })` in tests).
    * @throws {DeveloperError} `leyyo.cqrs.http.no-authorize` without `options.authorize`;
-   * `leyyo.cqrs.http.not-a-message` for a class without `@Command()` (commands) or `@Query()`
+   * `leyyo.cqrs.http.not-a-message` for a class without `@CqrsCommand()` (commands) or `@CqrsQuery()`
    * (queries); `leyyo.cqrs.http.duplicate-name` for two classes of one name.
    */
   serve(served: CqrsHttpServed, options: CqrsHttpServeOptions): AnyClass;
@@ -159,7 +159,7 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
 
   checkHandlers(): void {
     for (const kind of ['command', 'query'] as const) {
-      const pool = kind === 'command' ? commands : queries;
+      const pool = kind === 'command' ? cqrsCommands : cqrsQueries;
       const missing = [...this._served[kind].values()]
         .filter((s) => !pool.has(s.type))
         .map((s) => s.type.name);
@@ -171,7 +171,7 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
             kind,
             messages: missing,
             hint: `A served ${kind} runs with its local handler; without one, every call of it could only fail.`,
-            fix: `Add a @${kind === 'command' ? 'Command' : 'Query'}Handler(${missing[0] ?? ''}) class to the container of this service, or leave ${missing[0] ?? ''} out of cqrsHttpReceiver.serve(...) (a class routed to another service is served there).`,
+            fix: `Add a @${kind === 'command' ? 'CqrsCommand' : 'CqrsQuery'}Handler(${missing[0] ?? ''}) class to the container of this service, or leave ${missing[0] ?? ''} out of cqrsHttpReceiver.serve(...) (a class routed to another service is served there).`,
           },
         );
       }
@@ -216,8 +216,8 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
       throw new ForbiddenError({ kind, name, permission });
     }
     return kind === 'command'
-      ? commands.receive(type, request.body ?? {}, { signal: ctx.signal })
-      : queries.receive(type, request.body ?? {}, { signal: ctx.signal });
+      ? cqrsCommands.receive(type, request.body ?? {}, { signal: ctx.signal })
+      : cqrsQueries.receive(type, request.body ?? {}, { signal: ctx.signal });
   }
 
   $testReset(): void {
@@ -258,8 +258,8 @@ class CqrsHttpReceiverImpl implements CqrsHttpReceiver {
     classes: readonly CqrsHttpServedClass[],
     authorize: CqrsHttpAuthorize,
   ): Served[] {
-    const def = registry.get(kind === 'command' ? Command : Query);
-    const decorator = kind === 'command' ? 'Command' : 'Query';
+    const def = registry.get(kind === 'command' ? CqrsCommand : CqrsQuery);
+    const decorator = kind === 'command' ? 'CqrsCommand' : 'CqrsQuery';
     return classes.map((given) => {
       const { type, permission } =
         typeof given === 'function' ? { type: given, permission: undefined } : given;

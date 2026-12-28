@@ -5,22 +5,22 @@ export { cqrsLifecycle, type CqrsLifecycle } from './extension.ts';
 
 export type { CommandTransaction, CqrsCall, CqrsReceived, CqrsTransport } from './bus.ts';
 export {
-  Command,
+  CqrsCommand,
   CommandDto,
-  CommandHandler,
-  commands,
+  CqrsCommandHandler,
+  cqrsCommands,
   type CommandExecutor,
-  type CommandHandlerOptions,
-  type CommandOptions,
-  type CommandPool,
+  type CqrsCommandHandlerOptions,
+  type CqrsCommandOptions,
+  type CqrsCommandPool,
   type CommandResultOf,
 } from './command.ts';
 export {
-  queries,
-  Query,
+  cqrsQueries,
+  CqrsQuery,
   QueryDto,
-  QueryHandler,
+  CqrsQueryHandler,
   type QueryExecutor,
-  type QueryPool,
+  type CqrsQueryPool,
   type QueryResultOf,
 } from './query.ts';

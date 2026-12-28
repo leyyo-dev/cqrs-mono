@@ -1,7 +1,13 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { Field } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
+import {
+  CqrsCommand,
+  CommandDto,
+  CqrsCommandHandler,
+  cqrsCommands,
+  type CommandExecutor,
+} from '@leyyo/cqrs';
 import { queues, workers } from '@leyyo/queue';
 import { QueueAws } from '@leyyo/queue-aws';
 import { sqs } from '@leyyo/queue-aws/sdk';
@@ -21,7 +27,7 @@ const sqsEndpoint = testTool.envOf('QUEUE_AWS')['endpoint'];
 const prefix = `c${String(process.pid)}x${String(Date.now())}`;
 
 const Sent = (() => {
-  @Command()
+  @CqrsCommand()
   class PackOrder extends CommandDto<string> {
     @Field('string')
     orderId!: string;
@@ -30,7 +36,7 @@ const Sent = (() => {
 })();
 
 const Handled = (() => {
-  @Command()
+  @CqrsCommand()
   class PackOrder extends CommandDto<string> {
     @Field('string')
     orderId!: string;
@@ -38,7 +44,7 @@ const Handled = (() => {
   return PackOrder;
 })();
 
-@CommandHandler(Handled)
+@CqrsCommandHandler(Handled)
 class PackOrderHandler implements CommandExecutor<InstanceType<typeof Handled>> {
   execute(command: InstanceType<typeof Handled>): string {
     return `box-${command.orderId}`;
@@ -53,7 +59,10 @@ async function roundTrip(
 ): Promise<{ replies: CqrsQueueReply[]; id: unknown }> {
   const replies: CqrsQueueReply[] = [];
   await queue.connect();
-  commands.route(Sent, cqrsQueue({ queue: `${prefix}.pack-order`, reply: `${prefix}.replies` }));
+  cqrsCommands.route(
+    Sent,
+    cqrsQueue({ queue: `${prefix}.pack-order`, reply: `${prefix}.replies` }),
+  );
   const worker = cqrsQueueWorker(Handled, `${prefix}.pack-order`);
   const replyWorker = cqrsQueueReplies(`${prefix}.replies`, (reply) => {
     replies.push(reply);
@@ -62,7 +71,7 @@ async function roundTrip(
   await lifecycle.start();
   try {
     await workers.mount({ workers: [worker, replyWorker] });
-    const id = await commands.send(Object.assign(new Sent(), { orderId }));
+    const id = await cqrsCommands.send(Object.assign(new Sent(), { orderId }));
     await vi.waitFor(
       () => {
         if (replies.length === 0) {
@@ -83,7 +92,7 @@ async function roundTrip(
 afterEach(() => {
   workers.$testReset();
   queues.$testReset();
-  commands.$testReset();
+  cqrsCommands.$testReset();
 });
 
 describe.skipIf(bullmqUrl === undefined)('BullMQ (QUEUE_BULLMQ_URL)', () => {

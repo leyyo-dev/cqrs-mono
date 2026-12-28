@@ -41,7 +41,7 @@ npm install @leyyo/core @leyyo/common-http @leyyo/cqrs @leyyo/http @leyyo/server
 ## Sending
 
 ```ts
-import { commands, queries } from '@leyyo/cqrs';
+import { cqrsCommands, cqrsQueries } from '@leyyo/cqrs';
 import { cqrsHttp } from '@leyyo/cqrs-http';
 import { HttpClient } from '@leyyo/http';
 import { CreateOrder, GetOrder } from '@leyyo/orders-contracts';
@@ -51,10 +51,10 @@ new HttpClient({
   baseUrl: config.get(OrdersConfig).baseUrl,
   tokenProvider,
 }).attach();
-commands.route(CreateOrder, cqrsHttp('orders'));
-queries.route(GetOrder, cqrsHttp('orders'));
+cqrsCommands.route(CreateOrder, cqrsHttp('orders'));
+cqrsQueries.route(GetOrder, cqrsHttp('orders'));
 
-const id = await commands.send(Object.assign(new CreateOrder(), { customerId })); // string
+const id = await cqrsCommands.send(Object.assign(new CreateOrder(), { customerId })); // string
 ```
 
 - Every call is validated here, then posted with its fields as JSON:
@@ -101,13 +101,13 @@ cqrsHttpReceiver.serve(
   `permissionCheck.has(permission)` of `@leyyo/core` with no fallback, so without the hook of a
   security package it is 403.
 - Only the classes given are served; another name answers 404 `CqrsMessageNotFoundError`. Two
-  classes of one name are `leyyo.cqrs.http.duplicate-name`; a class without `@Command()` (in
-  `commands`) or `@Query()` (in `queries`) is `leyyo.cqrs.http.not-a-message`; a served class
+  classes of one name are `leyyo.cqrs.http.duplicate-name`; a class without `@CqrsCommand()` (in
+  `commands`) or `@CqrsQuery()` (in `queries`) is `leyyo.cqrs.http.not-a-message`; a served class
   without its local handler fails the start with `leyyo.cqrs.http.no-handler`.
 - The maintenance commands of the hub turn these routes off like the application's own (503
   `RouteMaintenanceError`, with `Retry-After` when the end is known): every route, the path, or
   `controller: 'CqrsController'`. The probes and the metrics of Leyyo stay on.
-- Every call runs the local handler through `commands.receive` / `queries.receive` (the field
+- Every call runs the local handler through `cqrsCommands.receive` / `cqrsQueries.receive` (the field
   rules, the transaction, the log line, the metrics and the span of `@leyyo/cqrs`) in the context
   of the request (its correlation id, its caller) and answers 200 with what the handler returns
   (no body for nothing). Errors are answered as every error of the server.

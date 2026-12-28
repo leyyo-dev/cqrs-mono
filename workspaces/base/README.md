@@ -34,25 +34,25 @@ answer. Each has exactly one handler, which the container creates like a service
 ```ts
 import { Field, inject } from '@leyyo/core';
 import {
-  Command,
+  CqrsCommand,
   CommandDto,
-  CommandHandler,
-  commands,
-  queries,
-  Query,
+  CqrsCommandHandler,
+  cqrsCommands,
+  cqrsQueries,
+  CqrsQuery,
   QueryDto,
-  QueryHandler,
+  CqrsQueryHandler,
   type CommandExecutor,
   type QueryExecutor,
 } from '@leyyo/cqrs';
 
-@Command()
+@CqrsCommand()
 export class CreateOrder extends CommandDto<string> {
   @Field('string')
   customerId!: string;
 }
 
-@CommandHandler(CreateOrder, { transaction: true })
+@CqrsCommandHandler(CreateOrder, { transaction: true })
 export class CreateOrderHandler implements CommandExecutor<CreateOrder> {
   private readonly _orders = inject(OrderRepo);
   async execute(command: CreateOrder): Promise<string> {
@@ -60,13 +60,13 @@ export class CreateOrderHandler implements CommandExecutor<CreateOrder> {
   }
 }
 
-@Query()
+@CqrsQuery()
 export class GetOrder extends QueryDto<Order | undefined> {
   @Field('string')
   orderId!: string;
 }
 
-@QueryHandler(GetOrder)
+@CqrsQueryHandler(GetOrder)
 export class GetOrderHandler implements QueryExecutor<GetOrder> {
   private readonly _orders = inject(OrderRepo);
   execute(query: GetOrder): Promise<Order | undefined> {
@@ -74,14 +74,14 @@ export class GetOrderHandler implements QueryExecutor<GetOrder> {
   }
 }
 
-const id = await commands.send(Object.assign(new CreateOrder(), { customerId: 'c-1' })); // string
-const order = await queries.ask(Object.assign(new GetOrder(), { orderId: id })); // Order | undefined
+const id = await cqrsCommands.send(Object.assign(new CreateOrder(), { customerId: 'c-1' })); // string
+const order = await cqrsQueries.ask(Object.assign(new GetOrder(), { orderId: id })); // Order | undefined
 ```
 
 - `CommandDto<R>` and `QueryDto<R>` carry the result type only; they add no field and no code.
   `CommandExecutor<C>` and `QueryExecutor<Q>` check the handler's `execute` against it.
 - At start (after the bootstrap hooks) the lifecycle finds the handlers: a command or query class
-  with no handler, a second handler, a handler of a class without `@Command()` / `@Query()`, a
+  with no handler, a second handler, a handler of a class without `@CqrsCommand()` / `@CqrsQuery()`, a
   handler without `execute`, or `{ transaction: true }` without a configured transaction fails
   the start (`DeveloperError` `leyyo.cqrs.no-handler`, `duplicate-handler`, `not-a-message`,
   `no-execute`, `no-transaction`). Sending a message without a handler, before the start or a
@@ -110,7 +110,7 @@ handlers marked `{ transaction: true }` then run inside it, after the validation
 
 ```ts
 // `database` stands for the data source of the application and its own transaction call.
-commands.configure({ transaction: (work) => database.transaction(work) });
+cqrsCommands.configure({ transaction: (work) => database.transaction(work) });
 ```
 
 The function calls `work` inside a transaction, commits when it resolves and rolls back when it
@@ -125,24 +125,24 @@ leyyo/broker-mono, or `localEvents` of `@leyyo/app-events` for the parts of the 
 ## Another service
 
 A command (or a query) may be handled by another service. The service that sends it routes its
-class to a transport once, before the start; `commands.send` then validates it here and hands it
+class to a transport once, before the start; `cqrsCommands.send` then validates it here and hands it
 to the transport instead of a local handler:
 
 ```ts
-import { commands, queries } from '@leyyo/cqrs';
+import { cqrsCommands, cqrsQueries } from '@leyyo/cqrs';
 import { cqrsQueue } from '@leyyo/cqrs-queue';
 import { cqrsHttp } from '@leyyo/cqrs-http';
 import { CancelOrder, CreateOrder, GetOrder, ShipOrder } from '@leyyo/orders-contracts';
 
-commands.route(ShipOrder, cqrsQueue('orders.ship-order')); // send answers the id of the job
-commands.route([CreateOrder, CancelOrder], cqrsHttp('orders')); // a list: each class
-queries.route(GetOrder, cqrsHttp('orders'));
+cqrsCommands.route(ShipOrder, cqrsQueue('orders.ship-order')); // send answers the id of the job
+cqrsCommands.route([CreateOrder, CancelOrder], cqrsHttp('orders')); // a list: each class
+cqrsQueries.route(GetOrder, cqrsHttp('orders'));
 ```
 
 - The transports are packages of their own: `@leyyo/cqrs-queue` (a job queue of `@leyyo/queue`,
   commands only, since no answer comes back) and `@leyyo/cqrs-http` (an `HttpClient` of
   `@leyyo/http` to the endpoints of `@leyyo/server`). The receiving side of each runs the local
-  handler with `commands.receive(Class, data, received?)` (`queries.receive`), so the field rules,
+  handler with `cqrsCommands.receive(Class, data, received?)` (`cqrsQueries.receive`), so the field rules,
   the transaction, the log line, the metrics and the span apply there as for a local call.
   `received` (`CqrsReceived`: the `dataVersion` the sender wrote, and the `signal` of the call,
   aborted when the caller left, the job's time ran out or its lease was lost, never because the

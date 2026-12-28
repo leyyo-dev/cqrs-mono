@@ -18,7 +18,7 @@ import { FQN } from './leyyo/namespace.ts';
 export interface HandlerEntryOptions {
   /** The command or query class it handles. */
   readonly message: AnyClass;
-  /** Whether it runs inside the transaction of `commands.configure`; only for commands. */
+  /** Whether it runs inside the transaction of `cqrsCommands.configure`; only for commands. */
   readonly transaction?: boolean;
 }
 
@@ -35,7 +35,7 @@ export interface CqrsCall {
 
 /**
  * Carries the commands (and queries) of the classes routed to it to the service that handles
- * them: `commands.route(CreateOrder, cqrsQueue('orders.create-order'))`. The bus validates the
+ * them: `cqrsCommands.route(CreateOrder, cqrsQueue('orders.create-order'))`. The bus validates the
  * message first; the transport sends it and resolves with what comes back (the handler's result,
  * or a receipt such as the id of a job).
  */
@@ -72,9 +72,9 @@ export interface CqrsReceived {
 /** What a bus is about: its kind and the decorators of its messages and handlers. */
 export interface BusSpec {
   readonly kind: CqrsKind;
-  /** `@Command` or `@Query`. */
+  /** `@CqrsCommand` or `@CqrsQuery`. */
   readonly messageDef: () => DecoratorRef;
-  /** `@CommandHandler` or `@QueryHandler`. */
+  /** `@CqrsCommandHandler` or `@CqrsQueryHandler`. */
   readonly handlerDef: () => DecoratorRef;
   /** The level of the line of a handled call: `info` for commands, `debug` for queries. */
   readonly level: 'info' | 'debug';
@@ -101,7 +101,7 @@ type Target =
 /**
  * The bus of one kind (commands or queries): finds the one handler of every message at start and
  * runs a call through validation, the handler (inside the transaction when asked), a log line,
- * the metrics and a trace span. `commands` and `queries` are its two instances.
+ * the metrics and a trace span. `cqrsCommands` and `cqrsQueries` are its two instances.
  */
 export class CqrsBus {
   private readonly _spec: BusSpec;
@@ -186,7 +186,7 @@ export class CqrsBus {
           message: message.name,
           transport: transport.tech,
           hint: 'A query waits for its answer; a transport that answers only a receipt (a queue answers the id of a job) cannot carry one.',
-          fix: `Route ${message.name} through a transport that answers, e.g. queries.route(${message.name}, cqrsHttp('orders')).`,
+          fix: `Route ${message.name} through a transport that answers, e.g. cqrsQueries.route(${message.name}, cqrsHttp('orders')).`,
         },
       );
     }
@@ -199,7 +199,7 @@ export class CqrsBus {
           message: message.name,
           transports: [other.tech, transport.tech],
           hint: `A ${kind} goes one way, so every call reaches one handler.`,
-          fix: `Keep one ${kind === 'command' ? 'commands' : 'queries'}.route(${message.name}, ...) call.`,
+          fix: `Keep one ${kind === 'command' ? 'cqrsCommands' : 'cqrsQueries'}.route(${message.name}, ...) call.`,
         },
       );
     }
@@ -263,7 +263,7 @@ export class CqrsBus {
             handler: cls.name,
             transport: transport.tech,
             hint: `A ${kind} is handled in one place: here by its handler, or in another service through the transport it is routed to.`,
-            fix: `Drop ${kind === 'command' ? 'commands' : 'queries'}.route(${message.name}, ...) to handle it here, or remove ${cls.name} from this service (the service that handles it keeps it).`,
+            fix: `Drop ${kind === 'command' ? 'cqrsCommands' : 'cqrsQueries'}.route(${message.name}, ...) to handle it here, or remove ${cls.name} from this service (the service that handles it keeps it).`,
           },
         );
       }
@@ -282,7 +282,7 @@ export class CqrsBus {
           {
             handler: cls.name,
             hint: 'The package opens no transaction itself; the application tells it how, once.',
-            fix: 'Call commands.configure({ transaction: (work) => db.transaction(work) }) before the application starts, or drop { transaction: true }.',
+            fix: 'Call cqrsCommands.configure({ transaction: (work) => db.transaction(work) }) before the application starts, or drop { transaction: true }.',
           },
         );
       }
@@ -300,7 +300,7 @@ export class CqrsBus {
           kind,
           messages: names,
           hint: `A ${kind} has exactly one handler, here or in the service its transport reaches; without one, sending it could only fail.`,
-          fix: `Add a handler for each:\n@${this._decorator()}Handler(${names[0] ?? ''})\nexport class ${names[0] ?? ''}Handler {\n  execute(${kind}: ${names[0] ?? ''}) { ... }\n}\nor route it to the service that handles it (${kind === 'command' ? 'commands' : 'queries'}.route(${names[0] ?? ''}, transport)), or delete the ${kind} classes nothing uses.`,
+          fix: `Add a handler for each:\n@${this._decorator()}Handler(${names[0] ?? ''})\nexport class ${names[0] ?? ''}Handler {\n  execute(${kind}: ${names[0] ?? ''}) { ... }\n}\nor route it to the service that handles it (${kind === 'command' ? 'cqrsCommands' : 'cqrsQueries'}.route(${names[0] ?? ''}, transport)), or delete the ${kind} classes nothing uses.`,
         },
       );
     }
@@ -455,9 +455,9 @@ export class CqrsBus {
     }
   }
 
-  /** `Command` or `Query`. */
+  /** `CqrsCommand` or `CqrsQuery`. */
   private _decorator(): string {
-    return this._spec.kind === 'command' ? 'Command' : 'Query';
+    return this._spec.kind === 'command' ? 'CqrsCommand' : 'CqrsQuery';
   }
 
   /**
@@ -466,12 +466,12 @@ export class CqrsBus {
    */
   private _unknown(cls: AnyClass, isReceived: boolean): DeveloperError {
     const { kind } = this._spec;
-    const bus = kind === 'command' ? 'commands' : 'queries';
+    const bus = kind === 'command' ? 'cqrsCommands' : 'cqrsQueries';
     const call = isReceived
       ? `${bus}.receive`
       : kind === 'command'
-        ? 'commands.send'
-        : 'queries.ask';
+        ? 'cqrsCommands.send'
+        : 'cqrsQueries.ask';
     const name = typeof cls === 'function' ? cls.name : 'Object';
     const isMessage =
       typeof cls === 'function' &&

@@ -25,7 +25,7 @@ const MAX_UNSENT = 1000;
 
 /** The answer of a command sent through a queue with a reply queue. */
 export interface CqrsQueueReply {
-  /** The id of the job the command was sent as: what `commands.send` answered. */
+  /** The id of the job the command was sent as: what `cqrsCommands.send` answered. */
   readonly jobId: string;
   /** The class name of the command (`ChargeCard`). */
   readonly command: string;

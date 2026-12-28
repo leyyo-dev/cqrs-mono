@@ -2,7 +2,13 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Field, Injectable, logger, OnShutdown } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { Command, CommandDto, CommandHandler, commands, type CommandExecutor } from '@leyyo/cqrs';
+import {
+  CqrsCommand,
+  CommandDto,
+  CqrsCommandHandler,
+  cqrsCommands,
+  type CommandExecutor,
+} from '@leyyo/cqrs';
 import { QueueHost, queues, workers } from '@leyyo/queue';
 import { QueueMemory } from '@leyyo/queue/testing';
 import { CqrsQueueHost, cqrsQueueWorker } from '@leyyo/cqrs-queue';
@@ -11,13 +17,13 @@ import { CqrsQueueHost, cqrsQueueWorker } from '@leyyo/cqrs-queue';
 
 const seen: string[] = [];
 
-@Command()
+@CqrsCommand()
 class ShipOrder extends CommandDto {
   @Field('string')
   orderId!: string;
 }
 
-@CommandHandler(ShipOrder)
+@CqrsCommandHandler(ShipOrder)
 class ShipOrderHandler implements CommandExecutor<ShipOrder> {
   execute(command: ShipOrder): void {
     seen.push(command.orderId);
@@ -33,7 +39,7 @@ let hadHandler: boolean | undefined;
 class BeforeWorkersStop {
   @OnShutdown({ before: [QueueHost] })
   look(): void {
-    hadHandler = commands.has(ShipOrder);
+    hadHandler = cqrsCommands.has(ShipOrder);
   }
 }
 
@@ -41,7 +47,7 @@ afterEach(async () => {
   await workers.stop();
   workers.$testReset();
   queues.$testReset();
-  commands.$testReset();
+  cqrsCommands.$testReset();
   logger.$testReset();
   seen.length = 0;
 });
@@ -69,6 +75,6 @@ describe('the handlers and the workers of QueueHost', () => {
     // Past the drain the workers run until shutdown: the handlers are there for them.
     await lifecycle.stop();
     assert.equal(hadHandler, true);
-    assert.equal(commands.has(ShipOrder), false);
+    assert.equal(cqrsCommands.has(ShipOrder), false);
   });
 });

@@ -15,12 +15,12 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
-  Command,
+  CqrsCommand,
   CommandDto,
-  CommandHandler,
-  commands,
-  queries,
-  Query,
+  CqrsCommandHandler,
+  cqrsCommands,
+  cqrsQueries,
+  CqrsQuery,
   QueryDto,
   type CommandExecutor,
   type CqrsReceived,
@@ -60,7 +60,7 @@ const seen: {
 
 // The sending service: its copy of the contract, routed to the queue.
 const Sent = (() => {
-  @Command()
+  @CqrsCommand()
   class CreateOrder extends CommandDto<string> {
     @Field('string')
     customerId!: string;
@@ -72,7 +72,7 @@ const Sent = (() => {
 
 // The handling service: the same contract, with its handler.
 const Handled = (() => {
-  @Command()
+  @CqrsCommand()
   class CreateOrder extends CommandDto<string> {
     @Field('string')
     customerId!: string;
@@ -82,7 +82,7 @@ const Handled = (() => {
   return CreateOrder;
 })();
 
-@CommandHandler(Handled)
+@CqrsCommandHandler(Handled)
 class CreateOrderHandler implements CommandExecutor<InstanceType<typeof Handled>> {
   execute(command: InstanceType<typeof Handled>, received?: CqrsReceived): string {
     if (command.lines > 9) {
@@ -132,7 +132,7 @@ async function openReplies(isDown: (add: number) => boolean, options: object = {
     }
     return add(target, input);
   });
-  commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
+  cqrsCommands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
   const worker = cqrsQueueWorker(Handled, 'orders.create-order');
   const replyWorker = cqrsQueueReplies('orders.replies', (reply) => {
     replies.push(reply);
@@ -141,7 +141,7 @@ async function openReplies(isDown: (add: number) => boolean, options: object = {
   await lifecycle.start();
   await workers.mount({ workers: [worker, replyWorker] });
   const send = (lines: number): Promise<unknown> =>
-    commands.send(Object.assign(new Sent(), { customerId: 'c9', lines }));
+    cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c9', lines }));
   return { queue, replies, keys, lifecycle, send };
 }
 
@@ -150,8 +150,8 @@ afterEach(async () => {
   await workers.stop();
   workers.$testReset();
   queues.$testReset();
-  commands.$testReset();
-  queries.$testReset();
+  cqrsCommands.$testReset();
+  cqrsQueries.$testReset();
   logger.$testReset();
   seen.length = 0;
 });
@@ -159,7 +159,7 @@ afterEach(async () => {
 describe('commands through a queue', () => {
   test('[cqrs-t48] a routed command becomes a job; the worker of the other side runs its handler', async () => {
     const queue = await open();
-    commands.route(Sent, cqrsQueue('orders.create-order'));
+    cqrsCommands.route(Sent, cqrsQueue('orders.create-order'));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order', { concurrency: 2 });
     assert.equal(worker.name, 'CreateOrderQueueWorker');
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
@@ -167,7 +167,7 @@ describe('commands through a queue', () => {
     await workers.mount({ workers: [worker] });
     const id = await asl.run(
       'test',
-      () => commands.send(Object.assign(new Sent(), { customerId: 'c1', lines: 2 })),
+      () => cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c1', lines: 2 })),
       { correlationId: 'c-7' },
     );
     assert.equal(typeof id, 'string');
@@ -185,9 +185,9 @@ describe('commands through a queue', () => {
 
   test('[cqrs-t49] the sender validates first: a command that breaks its rules adds no job', async () => {
     const queue = await open();
-    commands.route(Sent, cqrsQueue('orders.create-order'));
+    cqrsCommands.route(Sent, cqrsQueue('orders.create-order'));
     await assert.rejects(
-      commands.send(Object.assign(new Sent(), { customerId: 'c1', lines: 'many' })),
+      cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c1', lines: 'many' })),
       ValidationError,
     );
     assert.equal(queue.native.size, 0);
@@ -222,31 +222,31 @@ describe('commands through a queue', () => {
   test('[cqrs-t51] the queue may name its connection and the options of its jobs', async () => {
     await open();
     const other = await open('orders');
-    commands.route(
+    cqrsCommands.route(
       Sent,
       cqrsQueue({ queue: 'orders.create-order', connection: 'orders', job: { priority: 5 } }),
     );
-    const id = await commands.send(Object.assign(new Sent(), { customerId: 'c2', lines: 1 }));
+    const id = await cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c2', lines: 1 }));
     testMatch.like(other.native.get(id), { queue: 'orders.create-order' });
     testMatch.like(other.native.get(id)?.wire, { priority: 5 });
   });
 
   test('[cqrs-t52] a query cannot go through a queue', () => {
-    @Query()
+    @CqrsQuery()
     class CountOrders extends QueryDto<number> {}
     assert.throws(() => {
-      queries.route(CountOrders, cqrsQueue('orders.count-orders'));
+      cqrsQueries.route(CountOrders, cqrsQueue('orders.count-orders'));
     }, DeveloperError);
   });
 
   test('[cqrs-t53] the data version of the job reaches the handler', async () => {
     const queue = await open();
-    commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', job: { dataVersion: 3 } }));
+    cqrsCommands.route(Sent, cqrsQueue({ queue: 'orders.create-order', job: { dataVersion: 3 } }));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
     await lifecycle.start();
     await workers.mount({ workers: [worker] });
-    await commands.send(Object.assign(new Sent(), { customerId: 'c3', lines: 1 }));
+    await cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c3', lines: 1 }));
     await testTool.settle(30);
     testMatch.same(
       seen.map((s) => s.dataVersion),
@@ -368,7 +368,7 @@ describe('commands through a queue', () => {
 
   test('[cqrs-t57] the route gives every job its own headers, which authorize reads', async () => {
     await open();
-    commands.route(
+    cqrsCommands.route(
       Sent,
       cqrsQueue({ queue: 'orders.create-order', job: { headers: { Caller: 'sales-service' } } }),
     );
@@ -382,7 +382,7 @@ describe('commands through a queue', () => {
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
     await lifecycle.start();
     await workers.mount({ workers: [worker] });
-    await commands.send(Object.assign(new Sent(), { customerId: 'c6', lines: 1 }));
+    await cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c6', lines: 1 }));
     await testTool.settle(30);
     assert.equal(seen.length, 1);
     assert.equal(asked[0]?.headers['Caller'], 'sales-service');
@@ -400,7 +400,7 @@ describe('commands through a queue', () => {
   test('[cqrs-t59] with a reply queue the result of the handler comes back, named by the job id', async () => {
     await open();
     const replies: CqrsQueueReply[] = [];
-    commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
+    cqrsCommands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
     const replyWorker = cqrsQueueReplies('orders.replies', (reply) => {
       replies.push(reply);
@@ -409,7 +409,7 @@ describe('commands through a queue', () => {
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
     await lifecycle.start();
     await workers.mount({ workers: [worker, replyWorker] });
-    const id = await commands.send(Object.assign(new Sent(), { customerId: 'c3', lines: 2 }));
+    const id = await cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c3', lines: 2 }));
     await testTool.settle(50);
     assert.deepEqual(replies, [{ jobId: id, command: 'CreateOrder', result: 'o-c3' }]);
     await lifecycle.stop();
@@ -418,7 +418,7 @@ describe('commands through a queue', () => {
   test('[cqrs-t60] a refusal is answered and not tried again; a runtime failure is tried, then answered', async () => {
     const queue = await open();
     const replies: CqrsQueueReply[] = [];
-    commands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
+    cqrsCommands.route(Sent, cqrsQueue({ queue: 'orders.create-order', reply: 'orders.replies' }));
     const worker = cqrsQueueWorker(Handled, 'orders.create-order');
     const replyWorker = cqrsQueueReplies('orders.replies', (reply) => {
       replies.push(reply);
@@ -426,9 +426,11 @@ describe('commands through a queue', () => {
     const lifecycle = testTool.lifecycle([CreateOrderHandler]);
     await lifecycle.start();
     await workers.mount({ workers: [worker, replyWorker] });
-    const refused = await commands.send(Object.assign(new Sent(), { customerId: 'c4', lines: 12 }));
+    const refused = await cqrsCommands.send(
+      Object.assign(new Sent(), { customerId: 'c4', lines: 12 }),
+    );
     flaky.left = 1;
-    const busy = await commands.send(Object.assign(new Sent(), { customerId: 'c5', lines: 7 }));
+    const busy = await cqrsCommands.send(Object.assign(new Sent(), { customerId: 'c5', lines: 7 }));
     await testTool.settle(80);
     const byJob = new Map(replies.map((r) => [r.jobId, r]));
     testMatch.like(byJob.get(refused), {

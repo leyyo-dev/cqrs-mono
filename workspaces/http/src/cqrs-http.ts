@@ -29,11 +29,11 @@ class CqrsHttpTransport implements CqrsTransport {
 }
 
 /**
- * The transport of commands and queries over HTTP: `commands.route(CreateOrder,
+ * The transport of commands and queries over HTTP: `cqrsCommands.route(CreateOrder,
  * cqrsHttp('orders'))` posts every `CreateOrder` sent, its fields as JSON, to
  * `POST {baseUrl}/leyyo/cqrs/commands/CreateOrder` through the `HttpClient` attached as `orders`
  * (or the client given), and `send` resolves with what the handler of the other service returned
- * (`queries.ask` alike, at `/leyyo/cqrs/queries/{Name}`). The answer comes back as JSON: dates
+ * (`cqrsQueries.ask` alike, at `/leyyo/cqrs/queries/{Name}`). The answer comes back as JSON: dates
  * are strings there. An error of the other side comes back as its class, revived by the client
  * (`ConflictError`, a class of the contracts package; the field rules refusing it on that side
  * is a 422, `ValidationError` with the refused fields as its items); a timeout or a network failure is the client's own

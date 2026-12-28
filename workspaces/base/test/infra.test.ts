@@ -3,21 +3,21 @@ import { strict as assert } from 'node:assert';
 import { DeveloperError, Field, testResets, type MetricLabels } from '@leyyo/core';
 import { testTool, type RecordingInfra } from '@leyyo/core/testing';
 import {
-  Command,
+  CqrsCommand,
   CommandDto,
-  CommandHandler,
-  commands,
-  queries,
-  Query,
+  CqrsCommandHandler,
+  cqrsCommands,
+  cqrsQueries,
+  CqrsQuery,
   QueryDto,
-  QueryHandler,
+  CqrsQueryHandler,
   type CommandExecutor,
   type QueryExecutor,
 } from '@leyyo/cqrs';
 
 afterEach(async () => {
-  commands.$testReset();
-  queries.$testReset();
+  cqrsCommands.$testReset();
+  cqrsQueries.$testReset();
   await testResets.$testRun();
 });
 
@@ -37,12 +37,12 @@ function measured(
 
 describe('with a metrics package plugged into the core', () => {
   test('[cqrs-t26] the metrics count every call by name and result', async () => {
-    @Command()
+    @CqrsCommand()
     class SplitOrder extends CommandDto {
       @Field('leyyo.core.Integer')
       parts!: number;
     }
-    @CommandHandler(SplitOrder)
+    @CqrsCommandHandler(SplitOrder)
     class SplitOrderHandler implements CommandExecutor<SplitOrder> {
       execute(command: SplitOrder): void {
         if (command.parts > 9) {
@@ -50,9 +50,9 @@ describe('with a metrics package plugged into the core', () => {
         }
       }
     }
-    @Query()
+    @CqrsQuery()
     class ListParts extends QueryDto<number> {}
-    @QueryHandler(ListParts)
+    @CqrsQueryHandler(ListParts)
     class ListPartsHandler implements QueryExecutor<ListParts> {
       execute(): number {
         return 2;
@@ -61,10 +61,10 @@ describe('with a metrics package plugged into the core', () => {
     const infra = testTool.infra();
     const lifecycle = testTool.lifecycle([SplitOrderHandler, ListPartsHandler]);
     await lifecycle.start();
-    await commands.send(Object.assign(new SplitOrder(), { parts: 2 }));
-    await commands.send(Object.assign(new SplitOrder(), { parts: 'x' })).catch(() => undefined);
-    await commands.send(Object.assign(new SplitOrder(), { parts: 10 })).catch(() => undefined);
-    assert.equal(await queries.ask(new ListParts()), 2);
+    await cqrsCommands.send(Object.assign(new SplitOrder(), { parts: 2 }));
+    await cqrsCommands.send(Object.assign(new SplitOrder(), { parts: 'x' })).catch(() => undefined);
+    await cqrsCommands.send(Object.assign(new SplitOrder(), { parts: 10 })).catch(() => undefined);
+    assert.equal(await cqrsQueries.ask(new ListParts()), 2);
     for (const result of ['ok', 'invalid', 'failed']) {
       assert.equal(
         measured(infra, 'cqrs_commands_total', { name: 'SplitOrder', result }).sum,
