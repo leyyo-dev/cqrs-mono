@@ -10,8 +10,9 @@ import { commands, type CommandDto } from '@leyyo/cqrs';
 import { OnJob, QUEUE_JOB, Worker } from '@leyyo/queue';
 import { cqrsQueueOptionsOf, REPLY_TO, type CqrsQueueTarget } from './cqrs-queue.ts';
 import { cqrsReplies } from './cqrs-queue-replies.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.cqrs.CqrsQueueWorker');
+const log = logger.named(FQN.of('CqrsQueueWorker'));
 
 /** One job of a queue of commands, as `authorize` sees it. */
 export interface CqrsQueueCall {

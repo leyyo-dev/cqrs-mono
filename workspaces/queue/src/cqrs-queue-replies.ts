@@ -10,8 +10,9 @@ import {
 } from '@leyyo/core';
 import { MAX_KEY_LENGTH, OnJob, queues, Worker } from '@leyyo/queue';
 import { retryTool } from '@leyyo/util-retry';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.cqrs.CqrsReplies');
+const log = logger.named(FQN.of('CqrsReplies'));
 
 /** How long the add of a reply is tried again: past a failover of the queue system. */
 const RESEND_MS = 30_000;

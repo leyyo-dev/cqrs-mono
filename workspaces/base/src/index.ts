@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 import './extension.ts';
 
 export { cqrsLifecycle, type CqrsLifecycle } from './extension.ts';

@@ -12,6 +12,7 @@ import {
   type Logger,
 } from '@leyyo/core';
 import { cqrsMetrics, type CqrsKind, type CqrsResult } from './metrics.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The options of a handler decorator as stored. */
 export interface HandlerEntryOptions {
@@ -119,7 +120,7 @@ export class CqrsBus {
 
   constructor(spec: BusSpec) {
     this._spec = spec;
-    this._log = logger.named('leyyo.cqrs.CqrsBus');
+    this._log = logger.named(FQN.of('CqrsBus'));
   }
 
   /** Whether the class has a handler; `false` before the application starts. */

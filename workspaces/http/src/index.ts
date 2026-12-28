@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export { CQRS_HTTP_PATH, cqrsHttp, type CqrsHttpClient } from './cqrs-http.ts';
 export {

@@ -8,7 +8,7 @@ import {
   type UniversalDecorator,
 } from '@leyyo/core';
 import { CqrsBus, type CqrsReceived, type CqrsTransport, type HandlerEntryOptions } from './bus.ts';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 import './stereotypes.ts';
 
 /** Carries the result type of a query; only in TypeScript, never set. */

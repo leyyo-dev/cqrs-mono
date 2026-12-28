@@ -23,7 +23,7 @@ import {
 } from '@leyyo/server';
 import { CQRS_HTTP_PATH } from './cqrs-http.ts';
 import { CqrsMessageNotFoundError } from './errors/cqrs-message-not-found.error.ts';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * A served class: the `@Command()` / `@Query()` class itself, or the class with the permission
