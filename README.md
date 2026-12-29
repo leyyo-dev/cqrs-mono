@@ -31,11 +31,11 @@ Commands and queries of the Leyyo platform: one handler each, sent in the proces
 transport to another service (a job queue, HTTP). Moved here from leyyo/app-mono
 (`@leyyo/app-cqrs`) on 2026-11-14. Each workspace versions on its own.
 
-| Workspace | Folder             | Package             | What it is                                                                                                                                                                   |
-| --------- | ------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| base      | `workspaces/base`  | `@leyyo/cqrs`       | `@CqrsCommand` / `@CqrsQuery` DTOs, one handler each, `cqrsCommands.send` / `cqrsQueries.ask` validated, logged, counted and traced; routes to transports (`x-be-component`) |
-| queue     | `workspaces/queue` | `@leyyo/cqrs-queue` | commands through a job queue of `@leyyo/queue`: `cqrsQueue` (send), `cqrsQueueWorker` (handle) (`x-be-component`)                                                            |
-| http      | `workspaces/http`  | `@leyyo/cqrs-http`  | commands and queries over HTTP: `cqrsHttp` (send, through `@leyyo/http`), `cqrsHttpReceiver` (handle, on `@leyyo/server`) (`x-be-component`)                                 |
+| Workspace                                                                  | Package                                                                | What it is                                                                                                                                                                   |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [base](https://github.com/leyyo-dev/cqrs-mono/tree/main/workspaces/base)   | [`@leyyo/cqrs`](https://www.npmjs.com/package/@leyyo/cqrs)             | `@CqrsCommand` / `@CqrsQuery` DTOs, one handler each, `cqrsCommands.send` / `cqrsQueries.ask` validated, logged, counted and traced; routes to transports (`x-be-component`) |
+| [queue](https://github.com/leyyo-dev/cqrs-mono/tree/main/workspaces/queue) | [`@leyyo/cqrs-queue`](https://www.npmjs.com/package/@leyyo/cqrs-queue) | commands through a job queue of `@leyyo/queue`: `cqrsQueue` (send), `cqrsQueueWorker` (handle) (`x-be-component`)                                                            |
+| [http](https://github.com/leyyo-dev/cqrs-mono/tree/main/workspaces/http)   | [`@leyyo/cqrs-http`](https://www.npmjs.com/package/@leyyo/cqrs-http)   | commands and queries over HTTP: `cqrsHttp` (send, through `@leyyo/http`), `cqrsHttpReceiver` (handle, on `@leyyo/server`) (`x-be-component`)                                 |
 
 ```ts
 // The sending service: the classes come from the handling service's {name}-contracts package.
