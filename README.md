@@ -18,6 +18,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_CQRS components that route commands and queries to their handlers._
+
 🟩 leyyo
 🟩 monorepo
 
